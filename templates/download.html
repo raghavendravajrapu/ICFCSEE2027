@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ participant_name }} – {{ conference.event }} Photo{% if is_batch %}s{% endif %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=css_v) }}">
+</head>
+<body>
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+
+  <div class="page-shell">
+    <header class="topbar" style="justify-content:center;">
+      <div class="brand-link" style="cursor:default;">
+        <img src="{{ url_for('static', filename='images/college_emblem.png', v=emblem_v) }}" alt="{{ conference.college }} Logo" class="brand-logo-sm">
+        <div class="brand-text">
+          <strong>{{ conference.event }}</strong>
+          <span>{{ conference.college }}</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="download-shell" style="max-width:{% if is_batch %}980px{% else %}620px{% endif %};">
+      <section class="glass-panel" style="text-align:center;" id="downloadCard">
+        <p style="font-size:0.8rem;letter-spacing:0.08em;text-transform:uppercase;color:var(--emerald-bright);font-weight:700;margin-bottom:6px;">
+          {{ conference.caption }}
+        </p>
+        <h1 style="font-family:var(--font-display);font-size:clamp(1.3rem,4vw,1.8rem);color:#fff;margin-bottom:10px;">
+          {{ participant_name }}
+        </h1>
+
+        <div class="meta-chips">
+          {% if is_batch %}
+            <span class="chip chip-gold">{{ photos | length }} Framed Photos</span>
+          {% else %}
+            <span class="chip chip-gold">{{ photos[0].frame_name }}</span>
+          {% endif %}
+          <span class="chip">{{ created_at }}</span>
+        </div>
+
+        {% if is_batch %}
+        <div class="results-grid" style="margin:20px 0 24px;">
+          {% for p in photos %}
+          <div class="result-item-card">
+            <img src="{{ p.image_url }}" alt="{{ participant_name }} – {{ p.frame_name }}">
+            <div class="result-item-title">{{ p.frame_name }}</div>
+            <a href="{{ p.download_file_url }}" class="btn btn-primary btn-sm" style="width:100%;">
+              ⬇ Download PNG
+            </a>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="download-photo-wrap">
+          <img src="{{ photos[0].image_url }}" alt="{{ participant_name }} – {{ conference.event }}">
+        </div>
+
+        <div class="controls-row">
+          <a href="{{ photos[0].download_file_url }}" class="btn btn-primary btn-lg" style="width:100%;max-width:340px;">
+            ⬇ Download High-Quality PNG
+          </a>
+        </div>
+        {% endif %}
+
+        <p style="font-size:0.8rem;color:var(--text-dim);margin-top:12px;">
+          On mobile, you can also tap and hold any image to save it straight to your Photos app.
+        </p>
+
+        <div style="margin-top:26px;padding-top:18px;border-top:1px solid rgba(56,189,248,0.16);display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+          <button type="button" id="deleteOwnBtn" class="btn btn-danger btn-sm">
+            {% if is_batch %}Delete All {{ photos | length }} Photos{% else %}Delete My Photo{% endif %}
+          </button>
+        </div>
+      </section>
+
+      <section class="glass-panel" id="deletedCard" style="display:none;text-align:center;">
+        <h2 style="font-family:var(--font-display);color:var(--emerald-bright);margin-bottom:10px;">
+          Photograph{% if is_batch %}s{% endif %} Deleted
+        </h2>
+        <p style="color:var(--text-muted);">
+          Your photograph{% if is_batch %}s and records have{% else %} and record have{% endif %} been permanently removed from the server.
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <strong>{{ conference.college }}</strong> &nbsp;•&nbsp; {{ conference.event }} ({{ conference.dates }})
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const btn = document.getElementById("deleteOwnBtn");
+      if (!btn) return;
+      btn.addEventListener("click", async () => {
+        const msg = {% if is_batch %}
+          "Are you sure you want to permanently delete all {{ photos | length }} photographs?"
+        {% else %}
+          "Are you sure you want to permanently delete this photograph?"
+        {% endif %};
+        if (!window.confirm(msg)) return;
+        btn.disabled = true;
+        btn.textContent = "Deleting...";
+        try {
+          const endpoint = {% if is_batch %}"/api/delete-batch/{{ batch_id }}"{% else %}"/api/delete-own/{{ photos[0].id }}"{% endif %};
+          const resp = await fetch(endpoint, { method: "POST" });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Could not delete.");
+          document.getElementById("downloadCard").style.display = "none";
+          document.getElementById("deletedCard").style.display = "block";
+        } catch (err) {
+          alert(err.message);
+          btn.disabled = false;
+          btn.textContent = "Try Again";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+{
+  "conference": {
+    "college": "Sphoorthy Engineering College (UGC Autonomous)",
+    "event": "IC-FCSEE 2027",
+    "full_title": "International Conference on Frontier Computing & Sustainable Engineering Education",
+    "theme": "Converging Intelligence, Security and Sustainability for a Transformative Future",
+    "dates": "19–20 March 2027",
+    "caption": "Proud Participant of IC-FCSEE 2027"
+  },
+  "public_url": "",
+  "admin_password": "icfcsee2027",
+  "secret_key": "",
+  "frames": [
+    {
+      "id": "frame_frontier_navy",
+      "name": "Frontier Cyber Navy",
+      "filename": "frame_frontier_navy.png",
+      "active": true,
+      "layer_order": "frame_on_top",
+      "canvas_width": 1200,
+      "canvas_height": 1500,
+      "photo_area": {
+        "x": 90,
+        "y": 240,
+        "width": 1020,
+        "height": 940,
+        "border_radius": 28
+      },
+      "name_area": {
+        "x": 600,
+        "y": 1295,
+        "font_size": 48,
+        "font_weight": "700",
+        "font_family": "'Inter', 'Segoe UI', Arial, sans-serif",
+        "color": "#FFD166",
+        "align": "center",
+        "max_width": 940
+      }
+    },
+    {
+      "id": "frame_sustainable_emerald",
+      "name": "Sustainable Emerald",
+      "filename": "frame_sustainable_emerald.png",
+      "active": true,
+      "layer_order": "frame_on_top",
+      "canvas_width": 1200,
+      "canvas_height": 1500,
+      "photo_area": {
+        "x": 95,
+        "y": 245,
+        "width": 1010,
+        "height": 930,
+        "border_radius": 28
+      },
+      "name_area": {
+        "x": 600,
+        "y": 1295,
+        "font_size": 48,
+        "font_weight": "700",
+        "font_family": "'Inter', 'Segoe UI', Arial, sans-serif",
+        "color": "#34D399",
+        "align": "center",
+        "max_width": 940
+      }
+    },
+    {
+      "id": "frame_gold_summit",
+      "name": "Royal Gold Summit",
+      "filename": "frame_gold_summit.png",
+      "active": true,
+      "layer_order": "frame_on_top",
+      "canvas_width": 1200,
+      "canvas_height": 1500,
+      "photo_area": {
+        "x": 90,
+        "y": 240,
+        "width": 1020,
+        "height": 940,
+        "border_radius": 24
+      },
+      "name_area": {
+        "x": 600,
+        "y": 1295,
+        "font_size": 48,
+        "font_weight": "700",
+        "font_family": "'Inter', 'Segoe UI', Arial, sans-serif",
+        "color": "#FFFFFF",
+        "align": "center",
+        "max_width": 940
+      }
+    }
+  ]
+}

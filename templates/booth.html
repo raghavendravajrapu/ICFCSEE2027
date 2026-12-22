@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Photo Booth – {{ conference.event }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=css_v) }}">
+</head>
+<body>
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+
+  <div class="page-shell" id="boothApp">
+    <header class="topbar">
+      <a href="{{ url_for('index') }}" class="brand-link">
+        <img src="{{ url_for('static', filename='images/college_emblem.png', v=emblem_v) }}" alt="{{ conference.college }} Logo" class="brand-logo-sm">
+        <div class="brand-text">
+          <strong>{{ conference.event }}</strong>
+          <span>Digital Photo Experience Booth</span>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a href="{{ url_for('index') }}" class="nav-link">Home</a>
+        <a href="{{ url_for('booth') }}" class="nav-link active">Booth</a>
+        <a href="{{ url_for('gallery') }}" class="nav-link">Gallery</a>
+        <a href="{{ url_for('admin') }}" class="nav-link">Admin</a>
+      </nav>
+    </header>
+
+    <main class="container">
+      <!-- Progress Stepper -->
+      <nav class="stepper" aria-label="Photo booth steps">
+        <button type="button" class="step-pill active" data-step="1">
+          <span class="step-index">1</span> Photo
+        </button>
+        <span class="step-connector"></span>
+        <button type="button" class="step-pill" data-step="2">
+          <span class="step-index">2</span> Frames
+        </button>
+        <span class="step-connector"></span>
+        <button type="button" class="step-pill" data-step="3">
+          <span class="step-index">3</span> Name
+        </button>
+        <span class="step-connector"></span>
+        <button type="button" class="step-pill" data-step="4">
+          <span class="step-index">4</span> Download
+        </button>
+      </nav>
+
+      <!-- STEP 1: CAMERA, UPLOAD & CAMERA INBOX -->
+      <section class="glass-panel booth-step active" data-step="1" aria-label="Capture or upload photo">
+        <div class="panel-header">
+          <h2>Capture or Upload Your Photograph</h2>
+          <p>Use your live camera, upload a photo from your device, or pick a photo from the camera inbox folder below.</p>
+        </div>
+
+        <div id="cameraAlert" class="alert-box alert-error" style="display:none;"></div>
+
+        <div class="camera-stage">
+          <span class="viewfinder-bracket vb-tl"></span>
+          <span class="viewfinder-bracket vb-tr"></span>
+          <span class="viewfinder-bracket vb-bl"></span>
+          <span class="viewfinder-bracket vb-br"></span>
+          <div id="shutterFlash" class="shutter-flash"></div>
+
+          <div id="cameraPlaceholder" class="camera-placeholder">
+            <span class="cam-icon">📷</span>
+            <p>Click <strong>Open Camera</strong> to start live preview,<br>or <strong>Upload Photo</strong> to choose an existing picture.</p>
+          </div>
+
+          <video id="cameraVideo" autoplay playsinline muted style="display:none;"></video>
+          <img id="capturedPreview" class="captured-preview" alt="Captured photograph preview" style="display:none;">
+        </div>
+
+        <div class="controls-row">
+          <button type="button" id="openCameraBtn" class="btn btn-primary">
+            📷 Open Camera
+          </button>
+          <button type="button" id="captureBtn" class="btn btn-gold" style="display:none;">
+            ◉ Capture Photo
+          </button>
+          <button type="button" id="switchCameraBtn" class="btn btn-outline" style="display:none;">
+            🔄 Switch Camera
+          </button>
+          <button type="button" id="retakeBtn" class="btn btn-outline" style="display:none;">
+            ↺ Retake Photo
+          </button>
+
+          <label for="photoUploadInput" class="btn btn-gold" style="cursor:pointer;">
+            ⬆ Upload Photo
+          </label>
+          <input type="file" id="photoUploadInput" accept="image/*" hidden>
+        </div>
+
+        <!-- Live Incoming Camera Folder Inbox -->
+        <div class="incoming-panel" id="incomingPanel">
+          <div class="incoming-header">
+            <div>
+              <h3>📥 Camera Folder Inbox</h3>
+              <p class="incoming-subtitle">
+                <span class="live-dot"></span> Auto-refreshing live • Copy photos into <code>{{ incoming_folder }}</code> and click any photo to use it
+              </p>
+            </div>
+            <button type="button" id="refreshIncomingBtn" class="btn btn-ghost btn-sm">↻ Refresh</button>
+          </div>
+          <div id="incomingGrid" class="incoming-grid">
+            <div class="incoming-empty">
+              No photos in the camera folder yet. Click <strong>Upload Photo</strong> above or copy photos into the folder shown.
+            </div>
+          </div>
+        </div>
+
+        <p class="info-note">
+          ✔ Original photograph preserved — no beauty filters or AI face modifications are applied.
+        </p>
+
+        <div class="step-footer-nav">
+          <a href="{{ url_for('index') }}" class="btn btn-ghost">← Home</a>
+          <button type="button" id="toFramesBtn" class="btn btn-primary" disabled>
+            Next: Choose Frames →
+          </button>
+        </div>
+      </section>
+
+      <!-- STEP 2: MULTI-FRAME SELECTION -->
+      <section class="glass-panel booth-step" data-step="2" aria-label="Select one or more conference frames">
+        <div class="panel-header">
+          <h2>Select One or Multiple Frames</h2>
+          <p>Click any frames to select them — you can generate multiple framed photos at once!</p>
+        </div>
+
+        <div class="split-layout">
+          <div class="preview-card">
+            <canvas id="framePreviewCanvas"></canvas>
+            <div id="framePreviewTabs" class="preview-tabs"></div>
+            <p id="selectedFrameLabel" class="preview-label">Preview</p>
+          </div>
+
+          <div>
+            <div class="frame-toolbar">
+              <span id="selectedCountBadge" class="selection-count-badge">1 frame selected</span>
+              <div style="display:flex;gap:8px;">
+                <button type="button" id="selectAllFramesBtn" class="btn btn-outline btn-sm">✓ Select All</button>
+                <button type="button" id="clearFramesBtn" class="btn btn-ghost btn-sm">Clear</button>
+              </div>
+            </div>
+            <div id="frameGalleryGrid" class="frames-grid"></div>
+          </div>
+        </div>
+
+        <div class="step-footer-nav">
+          <button type="button" id="backToCameraBtn" class="btn btn-ghost">← Back to Camera</button>
+          <button type="button" id="toNameBtn" class="btn btn-primary" disabled>
+            Next: Add Your Name →
+          </button>
+        </div>
+      </section>
+
+      <!-- STEP 3: PARTICIPANT NAME -->
+      <section class="glass-panel booth-step" data-step="3" aria-label="Personalise your conference memory">
+        <div class="panel-header">
+          <h2>Personalise Your Conference Memory</h2>
+          <p>Enter only your full name — it will be added to every frame you selected.</p>
+        </div>
+
+        <div id="generateAlert" class="alert-box alert-error" style="display:none;"></div>
+
+        <div class="split-layout">
+          <div class="preview-card">
+            <canvas id="namePreviewCanvas"></canvas>
+            <div id="namePreviewTabs" class="preview-tabs"></div>
+            <p class="preview-label">Live preview • Exported as high-quality PNG</p>
+          </div>
+
+          <div>
+            <div class="form-group">
+              <label for="participantNameInput">Enter Your Full Name</label>
+              <input
+                type="text"
+                id="participantNameInput"
+                class="form-control form-control-lg"
+                placeholder="Enter Your Full Name"
+                maxlength="80"
+                autocomplete="name"
+              >
+            </div>
+
+            <label class="consent-box" for="archiveConsent">
+              <input type="checkbox" id="archiveConsent" checked>
+              <span>
+                <strong>Save to Conference Gallery:</strong> Every generated photograph is stored in the {{ conference.event }} Conference Gallery so you can view, download, or share it anytime. You can also delete your photo from its download page.
+              </span>
+            </label>
+
+            <button type="button" id="generatePhotoBtn" class="btn btn-gold btn-lg" style="width:100%;">
+              ✨ Generate My Photo
+            </button>
+
+            <p class="info-note" style="text-align:left;margin-top:16px;">
+              Your photo proportions and original face are kept intact without distortion.
+            </p>
+          </div>
+        </div>
+
+        <div class="step-footer-nav">
+          <button type="button" id="backToFramesBtn" class="btn btn-ghost">← Change Frames</button>
+          <span></span>
+        </div>
+      </section>
+
+      <!-- STEP 4: GENERATED MULTIPLE PHOTOS & QR DOWNLOAD -->
+      <section class="glass-panel booth-step" data-step="4" aria-label="Download your photographs">
+        <div class="panel-header">
+          <h2 id="resultHeadingCount">Your Conference Memory Is Ready!</h2>
+          <p>{{ conference.caption }} — Saved to the Conference Gallery</p>
+        </div>
+
+        <div class="split-layout" style="grid-template-columns:1.35fr 0.9fr;">
+          <div>
+            <div id="generatedResultsGrid" class="results-grid"></div>
+          </div>
+
+          <div class="qr-card">
+            <h3 id="qrHeading" style="font-family:var(--font-display);font-size:1.1rem;color:#fff;margin-bottom:6px;">
+              Scan QR Code to Download
+            </h3>
+            <p style="font-size:0.86rem;color:var(--text-muted);">
+              Point your phone's camera at this QR code to open &amp; download your PNGs on mobile.
+            </p>
+
+            <div class="qr-frame">
+              <div id="qrCodeContainer" aria-label="Download QR code"></div>
+            </div>
+
+            <div id="wifiQrNote" class="alert-box alert-success" style="display:none;text-align:left;font-size:0.78rem;"></div>
+
+            <div id="resultLinkText" class="qr-link-text"></div>
+
+            <div class="controls-row" style="margin-top:8px;">
+              <button type="button" id="copyLinkBtn" class="btn btn-outline btn-sm">
+                📋 Copy Link
+              </button>
+              <a id="resultPageLink" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+                Open Download Page ↗
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-footer-nav">
+          <button type="button" id="newPhotoBtn" class="btn btn-emerald">
+            📸 Take Another Photo
+          </button>
+          <a href="{{ url_for('index') }}" class="btn btn-ghost">Return to Homepage</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <strong>{{ conference.college }}</strong> &nbsp;•&nbsp; {{ conference.event }} &nbsp;•&nbsp; {{ conference.dates }}
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    window.INITIAL_FRAMES = {{ frames | tojson }};
+  </script>
+
+  <!-- Local bundled QRCode.js library (works 100% offline with zero internet!) -->
+  <script src="{{ url_for('static', filename='qrcode.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='script.js', v=js_v) }}"></script>
+</body>
+</html>

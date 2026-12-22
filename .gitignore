@@ -1,0 +1,28 @@
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+.env
+
+# Participant photos & incoming camera files (keep folders via .gitkeep)
+uploads/*
+!uploads/.gitkeep
+!uploads/incoming/
+uploads/incoming/*
+!uploads/incoming/.gitkeep
+
+# Local SQLite database (auto-created on startup)
+database/*.db
+database/*.db-journal
+database/*.db-wal
+database/*.db-shm
+!database/.gitkeep
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

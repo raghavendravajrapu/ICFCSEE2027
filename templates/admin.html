@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard – {{ conference.event }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=css_v) }}">
+</head>
+<body>
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+
+  <div class="page-shell">
+    <header class="topbar">
+      <a href="{{ url_for('index') }}" class="brand-link">
+        <img src="{{ url_for('static', filename='images/college_emblem.png', v=emblem_v) }}" alt="{{ conference.college }} Logo" class="brand-logo-sm">
+        <div class="brand-text">
+          <strong>{{ conference.event }}</strong>
+          <span>Admin Dashboard</span>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a href="{{ url_for('index') }}" class="nav-link">Home</a>
+        <a href="{{ url_for('booth') }}" class="nav-link">Photo Booth</a>
+        <a href="{{ url_for('gallery') }}" class="nav-link">Gallery</a>
+        {% if is_admin %}
+        <form method="POST" action="{{ url_for('admin_logout') }}" style="display:inline;">
+          <button type="submit" class="btn btn-ghost btn-sm">Logout</button>
+        </form>
+        {% endif %}
+      </nav>
+    </header>
+
+    <main class="container">
+      {% if not is_admin %}
+      <!-- LOGIN FORM -->
+      <section class="glass-panel admin-login-box">
+        <div class="panel-header">
+          <h2>Admin Sign In</h2>
+          <p>Enter the organizer password to manage {{ conference.event }} memories and frames.</p>
+        </div>
+
+        {% if login_error %}
+        <div class="alert-box alert-error">{{ login_error }}</div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('admin_login') }}">
+          <div class="form-group">
+            <label for="adminPassword">Password</label>
+            <input type="password" id="adminPassword" name="password" class="form-control" placeholder="Enter admin password" required autofocus>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Unlock Dashboard</button>
+        </form>
+      </section>
+
+      {% else %}
+      <!-- AUTHENTICATED DASHBOARD -->
+      <div class="panel-header" style="text-align:left;margin-bottom:22px;">
+        <h2>Conference Admin Dashboard</h2>
+        <p>{{ conference.college }} &nbsp;•&nbsp; Manage saved memories, conference frames, and public QR download URL.</p>
+      </div>
+
+      <!-- Stats Cards -->
+      <section class="stats-grid" aria-label="Dashboard statistics">
+        <div class="stat-card">
+          <div class="stat-label">Total Generated</div>
+          <div class="stat-value" id="statTotalGenerated">—</div>
+        </div>
+        <div class="stat-card emerald">
+          <div class="stat-label">Saved (Consented)</div>
+          <div class="stat-value" id="statArchived">—</div>
+        </div>
+        <div class="stat-card gold">
+          <div class="stat-label">Active Frames</div>
+          <div class="stat-value" id="statActiveFrames">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Frames</div>
+          <div class="stat-value" id="statTotalFrames">—</div>
+        </div>
+      </section>
+
+      <!-- Tabs -->
+      <div class="admin-tabs">
+        <button type="button" class="tab-btn active" data-tab="photos">Saved Photographs</button>
+        <button type="button" class="tab-btn" data-tab="frames">Manage Frames</button>
+        <button type="button" class="tab-btn" data-tab="settings">QR Public URL</button>
+      </div>
+
+      <!-- TAB 1: SAVED PHOTOGRAPHS -->
+      <section class="glass-panel admin-tab-panel active" id="tab-photos">
+        <div class="search-bar">
+          <input type="text" id="photoSearchInput" class="form-control" placeholder="Search saved photographs by participant name...">
+          <button type="button" id="photoSearchBtn" class="btn btn-outline">Search</button>
+          <button type="button" id="photoRefreshBtn" class="btn btn-ghost">Refresh</button>
+        </div>
+        <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:16px;">
+          Every generated photograph stored in the Conference Gallery appears below. You can search, download, or delete any photo.
+        </p>
+        <div id="adminPhotosGrid" class="admin-photos-grid"></div>
+      </section>
+
+      <!-- TAB 2: MANAGE FRAMES -->
+      <section class="glass-panel admin-tab-panel" id="tab-frames">
+        <h3 style="font-family:var(--font-display);font-size:1.15rem;color:var(--gold-bright);margin-bottom:14px;">
+          Upload New Conference Frame
+        </h3>
+
+        <form id="uploadFrameForm" class="glass-panel" style="padding:20px;margin-bottom:28px;background:rgba(4,12,28,0.6);">
+          <div class="coord-grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-bottom:14px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="newFrameName">Frame Name</label>
+              <input type="text" id="newFrameName" name="name" class="form-control" placeholder="e.g., Official Main Stage Frame" required>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="newFrameFile">Frame PNG Image (.png)</label>
+              <input type="file" id="newFrameFile" name="frame_file" accept="image/png" class="form-control" required>
+              <small id="detectedDims" style="color:var(--emerald-bright);font-size:0.76rem;"></small>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="newLayerOrder">Layer Order</label>
+              <select id="newLayerOrder" name="layer_order" class="form-control">
+                <option value="frame_on_top">Frame on Top (Transparent Cutout PNG)</option>
+                <option value="photo_on_top">Photo on Top (Opaque Backdrop PNG)</option>
+              </select>
+            </div>
+          </div>
+
+          <p style="font-size:0.8rem;color:var(--cyan-soft);margin:8px 0 8px;font-weight:600;">Photo Area (pixels)</p>
+          <div class="coord-grid" style="margin-bottom:14px;">
+            <div class="form-group" style="margin-bottom:0;"><label>X</label><input type="number" name="photo_x" id="newPhotoX" class="form-control" placeholder="auto"></div>
+            <div class="form-group" style="margin-bottom:0;"><label>Y</label><input type="number" name="photo_y" id="newPhotoY" class="form-control" placeholder="auto"></div>
+            <div class="form-group" style="margin-bottom:0;"><label>Width</label><input type="number" name="photo_width" id="newPhotoW" class="form-control" placeholder="auto"></div>
+            <div class="form-group" style="margin-bottom:0;"><label>Height</label><input type="number" name="photo_height" id="newPhotoH" class="form-control" placeholder="auto"></div>
+            <div class="form-group" style="margin-bottom:0;"><label>Corner Radius</label><input type="number" name="border_radius" class="form-control" value="24"></div>
+          </div>
+
+          <p style="font-size:0.8rem;color:var(--gold-bright);margin:8px 0 8px;font-weight:600;">Participant Name Placement (pixels)</p>
+          <div class="coord-grid" style="margin-bottom:16px;">
+            <div class="form-group" style="margin-bottom:0;"><label>Name X</label><input type="number" name="name_x" id="newNameX" class="form-control" placeholder="auto"></div>
+            <div class="form-group" style="margin-bottom:0;"><label>Name Y</label><input type="number" name="name_y" id="newNameY" class="form-control" placeholder="auto"></div>
+            <div class="form-group" style="margin-bottom:0;"><label>Font Size</label><input type="number" name="font_size" class="form-control" value="48"></div>
+            <div class="form-group" style="margin-bottom:0;"><label>Text Color</label><input type="color" name="name_color" class="form-control" value="#FFD166" style="padding:4px 8px;height:46px;"></div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Align</label>
+              <select name="name_align" class="form-control">
+                <option value="center">Center</option>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-emerald">⬆ Upload &amp; Activate Frame</button>
+        </form>
+
+        <h3 style="font-family:var(--font-display);font-size:1.15rem;color:#fff;margin-bottom:14px;">
+          All Configured Frames
+        </h3>
+        <div id="adminFramesGrid" class="admin-frames-grid"></div>
+      </section>
+
+      <!-- TAB 3: PUBLIC URL SETTINGS -->
+      <section class="glass-panel admin-tab-panel" id="tab-settings">
+        <h3 style="font-family:var(--font-display);font-size:1.15rem;color:var(--cyan);margin-bottom:8px;">
+          Public URL for Mobile QR Codes
+        </h3>
+        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:18px;">
+          QR codes automatically use your Wi-Fi IP when running locally{% if lan_ip %} (detected: <strong>http://{{ lan_ip }}:5000</strong>){% endif %}. For permanent online access on 4G/5G phones, deploy the app and set your HTTPS Public URL below.
+        </p>
+
+        {% if env_public_url %}
+        <div class="alert-box alert-warning" style="max-width:none;">
+          <code>PUBLIC_URL</code> environment variable is currently set and takes priority over this setting. Active QR base URL: <strong>{{ resolved_public_url }}</strong>
+        </div>
+        {% endif %}
+
+        <form id="settingsForm" style="max-width:580px;">
+          <div class="form-group">
+            <label for="publicUrlInput">Deployed Public URL</label>
+            <input type="url" id="publicUrlInput" class="form-control" value="{{ public_url }}" placeholder="https://photos.icfcsee2027.example.com">
+          </div>
+          <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:16px;">
+            Currently active QR base URL: <strong id="resolvedUrlText" style="color:var(--emerald-bright);">{{ resolved_public_url }}</strong>
+          </p>
+          <button type="submit" class="btn btn-primary">Save Public URL</button>
+        </form>
+      </section>
+
+      <!-- REPLACE / EDIT FRAME MODAL -->
+      <div class="modal-backdrop" id="replaceModal" role="dialog" aria-modal="true" aria-labelledby="replaceModalTitle">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h3 id="replaceModalTitle" style="font-family:var(--font-display);color:var(--gold-bright);">Replace / Edit Frame</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="closeReplaceModal">✕ Close</button>
+          </div>
+          <form id="replaceFrameForm">
+            <input type="hidden" id="editFrameId">
+            <div class="form-group">
+              <label for="editFrameName">Frame Name</label>
+              <input type="text" id="editFrameName" name="name" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="editFrameFile">Replace PNG Image (optional — leave empty to keep current image)</label>
+              <input type="file" id="editFrameFile" name="frame_file" accept="image/png" class="form-control">
+            </div>
+            <div class="form-group">
+              <label for="editLayerOrder">Layer Order</label>
+              <select id="editLayerOrder" name="layer_order" class="form-control">
+                <option value="frame_on_top">Frame on Top (Transparent Cutout PNG)</option>
+                <option value="photo_on_top">Photo on Top (Opaque Backdrop PNG)</option>
+              </select>
+            </div>
+            <p style="font-size:0.8rem;color:var(--cyan-soft);margin:8px 0 8px;font-weight:600;">Photo Area (pixels)</p>
+            <div class="coord-grid" style="margin-bottom:14px;">
+              <div class="form-group" style="margin-bottom:0;"><label>X</label><input type="number" id="editPhotoX" name="photo_x" class="form-control"></div>
+              <div class="form-group" style="margin-bottom:0;"><label>Y</label><input type="number" id="editPhotoY" name="photo_y" class="form-control"></div>
+              <div class="form-group" style="margin-bottom:0;"><label>Width</label><input type="number" id="editPhotoW" name="photo_width" class="form-control"></div>
+              <div class="form-group" style="margin-bottom:0;"><label>Height</label><input type="number" id="editPhotoH" name="photo_height" class="form-control"></div>
+              <div class="form-group" style="margin-bottom:0;"><label>Radius</label><input type="number" id="editRadius" name="border_radius" class="form-control"></div>
+            </div>
+            <p style="font-size:0.8rem;color:var(--gold-bright);margin:8px 0 8px;font-weight:600;">Name Placement (pixels)</p>
+            <div class="coord-grid" style="margin-bottom:18px;">
+              <div class="form-group" style="margin-bottom:0;"><label>Name X</label><input type="number" id="editNameX" name="name_x" class="form-control"></div>
+              <div class="form-group" style="margin-bottom:0;"><label>Name Y</label><input type="number" id="editNameY" name="name_y" class="form-control"></div>
+              <div class="form-group" style="margin-bottom:0;"><label>Font Size</label><input type="number" id="editFontSize" name="font_size" class="form-control"></div>
+              <div class="form-group" style="margin-bottom:0;"><label>Color</label><input type="color" id="editNameColor" name="name_color" class="form-control" style="padding:4px 8px;height:46px;"></div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label>Align</label>
+                <select id="editNameAlign" name="name_align" class="form-control">
+                  <option value="center">Center</option>
+                  <option value="left">Left</option>
+                  <option value="right">Right</option>
+                </select>
+              </div>
+            </div>
+            <div class="controls-row" style="justify-content:flex-end;">
+              <button type="button" class="btn btn-ghost" id="cancelReplaceBtn">Cancel</button>
+              <button type="submit" class="btn btn-gold">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      {% endif %}
+    </main>
+
+    <footer class="site-footer">
+      <strong>{{ conference.college }}</strong> &nbsp;•&nbsp; {{ conference.event }} Admin Panel
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  {% if is_admin %}
+  <script>
+    (function () {
+      "use strict";
+
+      function toast(msg) {
+        const t = document.getElementById("toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        clearTimeout(t._timer);
+        t._timer = setTimeout(() => t.classList.remove("show"), 2600);
+      }
+
+      // Tabs
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".admin-tab-panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+        });
+      });
+
+      // Stats
+      async function loadStats() {
+        const resp = await fetch("/api/admin/stats");
+        if (!resp.ok) return;
+        const s = await resp.json();
+        document.getElementById("statTotalGenerated").textContent = s.total_generated;
+        document.getElementById("statArchived").textContent = s.archived_count;
+        document.getElementById("statActiveFrames").textContent = s.active_frames;
+        document.getElementById("statTotalFrames").textContent = s.total_frames;
+        const resolved = document.getElementById("resolvedUrlText");
+        if (resolved) resolved.textContent = s.resolved_public_url;
+      }
+
+      // Photos
+      async function loadPhotos(query = "") {
+        const url = "/api/admin/photos" + (query ? "?q=" + encodeURIComponent(query) : "");
+        const resp = await fetch(url);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const grid = document.getElementById("adminPhotosGrid");
+        grid.innerHTML = "";
+
+        if (!data.photos.length) {
+          grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No saved photographs found${query ? ' matching "' + query.replace(/</g, "&lt;") + '"' : ""}.</div>`;
+          return;
+        }
+
+        data.photos.forEach((p) => {
+          const card = document.createElement("div");
+          card.className = "admin-photo-card";
+
+          const img = document.createElement("img");
+          img.src = p.image_url;
+          img.alt = p.participant_name;
+          img.loading = "lazy";
+
+          const body = document.createElement("div");
+          body.className = "admin-photo-body";
+
+          const name = document.createElement("div");
+          name.className = "admin-photo-name";
+          name.textContent = p.participant_name;
+
+          const meta = document.createElement("div");
+          meta.className = "admin-photo-meta";
+          meta.textContent = `${p.frame_name} • ${p.created_at}`;
+
+          const actions = document.createElement("div");
+          actions.className = "admin-photo-actions";
+
+          const dl = document.createElement("a");
+          dl.href = p.download_file_url;
+          dl.className = "btn btn-outline btn-sm";
+          dl.style.flex = "1";
+          dl.textContent = "Download";
+
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "btn btn-danger btn-sm";
+          del.textContent = "Delete";
+          del.addEventListener("click", async () => {
+            if (!confirm(`Delete photograph for "${p.participant_name}"?`)) return;
+            const dResp = await fetch(`/api/admin/photos/${p.id}`, { method: "DELETE" });
+            if (!dResp.ok) return toast("Could not delete photograph.");
+            toast("Photograph deleted.");
+            loadPhotos(document.getElementById("photoSearchInput").value.trim());
+            loadStats();
+          });
+
+          actions.append(dl, del);
+          body.append(name, meta, actions);
+          card.append(img, body);
+          grid.appendChild(card);
+        });
+      }
+
+      // Frames
+      async function loadFrames() {
+        const resp = await fetch("/api/admin/frames");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const grid = document.getElementById("adminFramesGrid");
+        grid.innerHTML = "";
+
+        if (!data.frames.length) {
+          grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No frames configured yet. Upload your first PNG frame above.</div>`;
+          return;
+        }
+
+        data.frames.forEach((f) => {
+          const card = document.createElement("div");
+          card.className = "admin-frame-card" + (f.active ? "" : " inactive");
+
+          const img = document.createElement("img");
+          img.src = f.url + "?v=" + encodeURIComponent(f.filename);
+          img.alt = f.name;
+
+          const top = document.createElement("div");
+          top.style.display = "flex";
+          top.style.justifyContent = "space-between";
+          top.style.alignItems = "center";
+          top.style.gap = "8px";
+
+          const title = document.createElement("strong");
+          title.textContent = f.name;
+
+          const badge = document.createElement("span");
+          badge.className = "badge-status " + (f.active ? "badge-active" : "badge-inactive");
+          badge.textContent = f.active ? "ACTIVE" : "INACTIVE";
+
+          top.append(title, badge);
+
+          const meta = document.createElement("div");
+          meta.style.fontSize = "0.78rem";
+          meta.style.color = "var(--text-muted)";
+          meta.textContent = `${f.canvas_width}×${f.canvas_height}px • Photo(${f.photo_area.x}, ${f.photo_area.y}, ${f.photo_area.width}×${f.photo_area.height}) • Name(${f.name_area.x}, ${f.name_area.y})`;
+
+          const actions = document.createElement("div");
+          actions.style.display = "flex";
+          actions.style.flexWrap = "wrap";
+          actions.style.gap = "8px";
+          actions.style.marginTop = "auto";
+
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.className = f.active ? "btn btn-ghost btn-sm" : "btn btn-emerald btn-sm";
+          toggleBtn.textContent = f.active ? "Deactivate" : "Activate";
+          toggleBtn.addEventListener("click", async () => {
+            const tResp = await fetch(`/api/admin/frames/${f.id}/toggle`, { method: "POST" });
+            if (!tResp.ok) return toast("Could not update frame status.");
+            toast(f.active ? "Frame deactivated." : "Frame activated.");
+            loadFrames();
+            loadStats();
+          });
+
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn btn-outline btn-sm";
+          editBtn.textContent = "Replace / Edit";
+          editBtn.addEventListener("click", () => openReplaceModal(f));
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-danger btn-sm";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", async () => {
+            if (!confirm(`Delete frame "${f.name}"? This removes the PNG file from static/frames/.`)) return;
+            const dResp = await fetch(`/api/admin/frames/${f.id}`, { method: "DELETE" });
+            if (!dResp.ok) return toast("Could not delete frame.");
+            toast("Frame deleted.");
+            loadFrames();
+            loadStats();
+          });
+
+          actions.append(toggleBtn, editBtn, delBtn);
+          card.append(img, top, meta, actions);
+          grid.appendChild(card);
+        });
+      }
+
+      // Auto-detect PNG dimensions on file select
+      document.getElementById("newFrameFile").addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        const hint = document.getElementById("detectedDims");
+        if (!file) { hint.textContent = ""; return; }
+        const img = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        img.onload = () => {
+          const w = img.naturalWidth, h = img.naturalHeight;
+          hint.textContent = `Detected PNG size: ${w} × ${h} px`;
+          if (!document.getElementById("newPhotoX").value) document.getElementById("newPhotoX").value = Math.round(w * 0.08);
+          if (!document.getElementById("newPhotoY").value) document.getElementById("newPhotoY").value = Math.round(h * 0.16);
+          if (!document.getElementById("newPhotoW").value) document.getElementById("newPhotoW").value = Math.round(w * 0.84);
+          if (!document.getElementById("newPhotoH").value) document.getElementById("newPhotoH").value = Math.round(h * 0.62);
+          if (!document.getElementById("newNameX").value) document.getElementById("newNameX").value = Math.round(w / 2);
+          if (!document.getElementById("newNameY").value) document.getElementById("newNameY").value = Math.round(h * 0.86);
+          URL.revokeObjectURL(objectUrl);
+        };
+        img.src = objectUrl;
+      });
+
+      // Upload new frame
+      document.getElementById("uploadFrameForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        const resp = await fetch("/api/admin/frames/upload", { method: "POST", body: formData });
+        const data = await resp.json();
+        if (!resp.ok) {
+          toast(data.error || "Upload failed.");
+          return;
+        }
+        e.target.reset();
+        document.getElementById("detectedDims").textContent = "";
+        toast("Frame uploaded and activated!");
+        loadFrames();
+        loadStats();
+      });
+
+      // Replace / Edit Modal
+      const modal = document.getElementById("replaceModal");
+      function openReplaceModal(f) {
+        document.getElementById("editFrameId").value = f.id;
+        document.getElementById("editFrameName").value = f.name;
+        document.getElementById("editFrameFile").value = "";
+        document.getElementById("editLayerOrder").value = f.layer_order || "frame_on_top";
+        document.getElementById("editPhotoX").value = f.photo_area.x;
+        document.getElementById("editPhotoY").value = f.photo_area.y;
+        document.getElementById("editPhotoW").value = f.photo_area.width;
+        document.getElementById("editPhotoH").value = f.photo_area.height;
+        document.getElementById("editRadius").value = f.photo_area.border_radius || 0;
+        document.getElementById("editNameX").value = f.name_area.x;
+        document.getElementById("editNameY").value = f.name_area.y;
+        document.getElementById("editFontSize").value = f.name_area.font_size || 48;
+        document.getElementById("editNameColor").value = f.name_area.color || "#FFD166";
+        document.getElementById("editNameAlign").value = f.name_area.align || "center";
+        modal.classList.add("open");
+      }
+
+      function closeReplaceModal() {
+        modal.classList.remove("open");
+      }
+
+      document.getElementById("closeReplaceModal").addEventListener("click", closeReplaceModal);
+      document.getElementById("cancelReplaceBtn").addEventListener("click", closeReplaceModal);
+      modal.addEventListener("click", (e) => { if (e.target === modal) closeReplaceModal(); });
+
+      document.getElementById("replaceFrameForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const frameId = document.getElementById("editFrameId").value;
+        const formData = new FormData(e.target);
+        const resp = await fetch(`/api/admin/frames/${frameId}/replace`, { method: "POST", body: formData });
+        const data = await resp.json();
+        if (!resp.ok) {
+          toast(data.error || "Could not update frame.");
+          return;
+        }
+        closeReplaceModal();
+        toast("Frame updated successfully!");
+        loadFrames();
+        loadStats();
+      });
+
+      // Search & Refresh
+      document.getElementById("photoSearchBtn").addEventListener("click", () => {
+        loadPhotos(document.getElementById("photoSearchInput").value.trim());
+      });
+      document.getElementById("photoSearchInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          loadPhotos(e.target.value.trim());
+        }
+      });
+      document.getElementById("photoRefreshBtn").addEventListener("click", () => {
+        document.getElementById("photoSearchInput").value = "";
+        loadPhotos("");
+        loadStats();
+      });
+
+      // Save Public URL
+      document.getElementById("settingsForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const publicUrl = document.getElementById("publicUrlInput").value.trim();
+        const resp = await fetch("/api/admin/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ public_url: publicUrl }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          toast(data.error || "Invalid URL.");
+          return;
+        }
+        document.getElementById("resolvedUrlText").textContent = data.resolved_public_url;
+        toast("Public URL saved!");
+      });
+
+      // Initial load
+      loadStats();
+      loadPhotos();
+      loadFrames();
+    })();
+  </script>
+  {% endif %}
+</body>
+</html>

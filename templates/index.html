@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ conference.event }} – Digital Photo Experience Booth</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=css_v) }}">
+</head>
+<body>
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+  <div class="bg-orb bg-orb-3"></div>
+
+  <div class="page-shell">
+    <header class="topbar">
+      <a href="{{ url_for('index') }}" class="brand-link">
+        <img src="{{ url_for('static', filename='images/college_emblem.png', v=emblem_v) }}" alt="{{ conference.college }} Logo" class="brand-logo-sm">
+        <div class="brand-text">
+          <strong>{{ conference.event }}</strong>
+          <span>{{ conference.college }}</span>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a href="{{ url_for('booth') }}" class="nav-link">Photo Booth</a>
+        <a href="{{ url_for('gallery') }}" class="nav-link">Gallery</a>
+        <a href="{{ url_for('admin') }}" class="nav-link">Admin</a>
+      </nav>
+    </header>
+
+    <main class="hero-container">
+      <!-- Official Sphoorthy Engineering College Circular Logo + Natural Typography -->
+      <div class="college-badge">
+        <img
+          src="{{ url_for('static', filename='images/college_emblem.png', v=emblem_v) }}"
+          alt="{{ conference.college }} Logo"
+          class="college-logo-hero"
+          style="width:78px;height:78px;border:2px solid rgba(245,197,66,0.85);box-shadow:0 0 18px rgba(0,229,255,0.28);background:transparent;"
+        >
+        <div class="college-badge-text">
+          <strong style="font-size:1.12rem;letter-spacing:0.05em;">SPHOORTHY ENGINEERING COLLEGE</strong>
+          <span style="display:block;color:#dbeafe;font-size:0.86rem;font-weight:500;">(UGC Autonomous) &nbsp;•&nbsp; Estd: 2004</span>
+          <span style="display:block;margin-top:2px;">{{ conference.dates }} &nbsp;•&nbsp; International Conference</span>
+        </div>
+      </div>
+
+      <h1 class="hero-title">{{ conference.event }}</h1>
+      <p class="hero-full-title">{{ conference.full_title }}</p>
+      <p class="hero-theme">{{ conference.theme }}</p>
+
+      <section class="hero-cta-card">
+        <h2 class="hero-heading">Capture Your Conference Memories</h2>
+        <p class="hero-sub">
+          Step into our digital photo experience booth, select one or multiple official conference frames at once, personalise them with your name, and download all your high-resolution portraits instantly via QR code.
+        </p>
+        <div class="controls-row">
+          <a href="{{ url_for('booth') }}" class="btn btn-primary btn-lg">
+            📸 Start Your Photo Experience
+          </a>
+          <a href="{{ url_for('gallery') }}" class="btn btn-outline btn-lg">
+            🖼 View Gallery ({{ total_photos }})
+          </a>
+        </div>
+      </section>
+
+      <section class="hero-features" aria-label="How it works">
+        <article class="feature-card">
+          <div class="feature-num">01</div>
+          <h3>Capture or Upload</h3>
+          <p>Take a live portrait with your webcam or upload an existing photo. Your original face is preserved with zero filters.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-num">02</div>
+          <h3>Pick Multiple Frames</h3>
+          <p>Select one or all official IC-FCSEE 2027 frames at once and add your full name for crisp, personalised keepsakes.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-num">03</div>
+          <h3>Scan, Download &amp; Gallery</h3>
+          <p>Scan one QR code on your phone to download all your framed PNGs, and browse every photo in the Conference Gallery.</p>
+        </article>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <strong>{{ conference.college }}</strong> &nbsp;•&nbsp; {{ conference.event }} ({{ conference.dates }}) &nbsp;•&nbsp; {{ conference.caption }}
+    </footer>
+  </div>
+</body>
+</html>
