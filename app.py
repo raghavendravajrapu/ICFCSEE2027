@@ -425,18 +425,18 @@ def get_whatsapp_config():
 
 
 def build_whatsapp_share_url(to_digits, participant_name, download_url, count=1, conference=None):
-    """Build a wa.me link with a friendly pre-filled message and download link."""
+    """Build a wa.me link with a clean, encoding-safe pre-filled message and download link."""
     conf = conference or load_config()["conference"]
     if count > 1:
         msg = (
-            f"Hello {participant_name}! 🎉\n\n"
+            f"Hello {participant_name}!\n\n"
             f"Thank you for participating in *{conf['event']}* organised by *{conf['college']}*.\n"
             f"Download your *{count} high-clarity framed photos* here:\n{download_url}\n\n"
             f"_{conf['caption']}_"
         )
     else:
         msg = (
-            f"Hello {participant_name}! 🎉\n\n"
+            f"Hello {participant_name}!\n\n"
             f"Thank you for participating in *{conf['event']}* organised by *{conf['college']}*.\n"
             f"Download your *high-clarity framed photo* here:\n{download_url}\n\n"
             f"_{conf['caption']}_"
@@ -1033,6 +1033,8 @@ def download_page(photo_id):
     config = load_config()
     base_url, _ = get_public_base_url()
     enriched = enrich_photo_dict(photo, base_url)
+    og_image_url = f"{base_url}{enriched['image_url']}"
+    og_page_url = f"{base_url}{url_for('download_page', photo_id=photo['id'])}"
     return render_template(
         "download.html",
         conference=config["conference"],
@@ -1041,6 +1043,8 @@ def download_page(photo_id):
         participant_name=photo["participant_name"],
         photos=[enriched],
         created_at=photo["created_at"],
+        og_image_url=og_image_url,
+        og_page_url=og_page_url,
     )
 
 
@@ -1055,6 +1059,8 @@ def download_batch_page(batch_id):
     config = load_config()
     base_url, _ = get_public_base_url()
     enriched = [enrich_photo_dict(p, base_url) for p in valid_rows]
+    og_image_url = f"{base_url}{enriched[0]['image_url']}"
+    og_page_url = f"{base_url}{url_for('download_batch_page', batch_id=batch_id)}"
     return render_template(
         "download.html",
         conference=config["conference"],
@@ -1063,6 +1069,8 @@ def download_batch_page(batch_id):
         participant_name=enriched[0]["participant_name"],
         photos=enriched,
         created_at=enriched[0]["created_at"],
+        og_image_url=og_image_url,
+        og_page_url=og_page_url,
     )
 
 

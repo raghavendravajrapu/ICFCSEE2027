@@ -4,6 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ participant_name }} – {{ conference.event }} Photo{% if is_batch %}s{% endif %}</title>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ participant_name }} – {{ conference.event }} Photo{% if is_batch %}s{% endif %}">
+  <meta property="og:description" content="{{ conference.caption }} • {{ conference.college }}">
+  <meta property="og:image" content="{{ og_image_url }}">
+  <meta property="og:url" content="{{ og_page_url }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="{{ og_image_url }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@600;700;800&display=swap" rel="stylesheet">
