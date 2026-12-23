@@ -355,8 +355,8 @@ def verify_admin_password(candidate):
     """Verify admin password against ADMIN_PASSWORD env var or config.json."""
     if not candidate:
         return False
-    env_pw = os.environ.get("ADMIN_PASSWORD")
-    stored = env_pw if env_pw is not None else str(load_config().get("admin_password", ""))
+    env_pw = (os.environ.get("ADMIN_PASSWORD") or "").strip()
+    stored = env_pw if env_pw else str(load_config().get("admin_password", "")).strip()
     if not stored:
         return False
     if stored.startswith(("pbkdf2:", "scrypt:")):
