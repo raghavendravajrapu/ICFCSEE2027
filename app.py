@@ -30,16 +30,18 @@ from flask import (
     url_for,
 )
 from PIL import Image, ImageOps
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash
 from werkzeug.utils import secure_filename
 
 import database
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get("DATA_DIR", "").strip() or BASE_DIR
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 FRAMES_DIR = os.path.join(BASE_DIR, "static", "frames")
 IMAGES_DIR = os.path.join(BASE_DIR, "static", "images")
-UPLOADS_DIR = os.path.join(BASE_DIR, "uploads")
+UPLOADS_DIR = os.path.join(DATA_DIR, "uploads")
 INCOMING_DIR = os.path.join(UPLOADS_DIR, "incoming")
 
 ALLOWED_FRAME_EXTENSIONS = {".png"}
@@ -87,6 +89,8 @@ def ensure_secret_key():
 
 
 app = Flask(__name__)
+# Trust X-Forwarded-Proto and X-Forwarded-Host behind cloud proxies (Render, Railway, etc.)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 app.config["MAX_CONTENT_LENGTH"] = 64 * 1024 * 1024  # 64 MB ceiling for multi-frame batches
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -507,6 +511,12 @@ def inject_brand_assets():
 # ---------------------------------------------------------------------------
 # Public Pages
 # ---------------------------------------------------------------------------
+
+@app.route("/healthz")
+def healthz():
+    """Lightweight health check endpoint for cloud hosts (Render/Railway)."""
+    return jsonify({"status": "ok"}), 200
+
 
 @app.route("/")
 def index():
