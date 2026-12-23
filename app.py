@@ -14,6 +14,9 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import uuid
 from functools import wraps
 from urllib.parse import urlparse
@@ -351,6 +354,296 @@ def get_public_base_url():
     return req_root, "request"
 
 
+def normalize_whatsapp_number(raw, default_country_code="91"):
+    """
+    Normalize a phone number to international E.164 digits (no '+' or spaces).
+    Returns normalized digits string, or raises ValueError if invalid.
+    """
+    text = str(raw or "").strip()
+    if not text:
+        raise ValueError("Please enter a WhatsApp number.")
+    has_plus = text.startswith("+")
+    digits = re.sub(r"\D+", "", text)
+    if digits.startswith("00"):
+        digits = digits[2:]
+        has_plus = True
+    cc = re.sub(r"\D+", "", str(default_country_code or "91")) or "91"
+
+    # Strip leading single trunk zero on 11-digit local numbers like 09876543210
+    if not has_plus and len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+
+    if not has_plus and len(digits) == 10:
+        digits = cc + digits
+
+    if len(digits) < 10 or len(digits) > 15:
+        raise ValueError("Please enter a valid WhatsApp number (e.g., 9876543210 or +91 9876543210).")
+    return digits
+
+
+def format_whatsapp_display(digits):
+    """Format digits nicely for UI display (e.g., +91 98765 43210)."""
+    d = re.sub(r"\D+", "", str(digits or ""))
+    if not d:
+        return ""
+    if d.startswith("91") and len(d) == 12:
+        return f"+91 {d[2:7]} {d[7:]}"
+    return f"+{d}"
+
+
+def get_whatsapp_config():
+    """Load WhatsApp Cloud API settings (env vars take priority over config.json)."""
+    cfg = load_config().get("whatsapp") or {}
+    env_phone_id = (os.environ.get("WHATSAPP_PHONE_NUMBER_ID") or "").strip()
+    env_token = (os.environ.get("WHATSAPP_ACCESS_TOKEN") or "").strip()
+    env_cc = (os.environ.get("WHATSAPP_DEFAULT_COUNTRY_CODE") or "").strip()
+    env_ver = (os.environ.get("WHATSAPP_API_VERSION") or "").strip()
+
+    phone_number_id = env_phone_id or str(cfg.get("phone_number_id") or "").strip()
+    access_token = env_token or str(cfg.get("access_token") or "").strip()
+    country_code = re.sub(r"\D+", "", env_cc or str(cfg.get("default_country_code") or "91")) or "91"
+    api_version = env_ver or str(cfg.get("api_version") or "v21.0").strip() or "v21.0"
+    send_mode = str(cfg.get("default_send_mode") or "image").strip().lower()
+    if send_mode not in ("image", "document"):
+        send_mode = "image"
+
+    return {
+        "phone_number_id": phone_number_id,
+        "access_token": access_token,
+        "default_country_code": country_code,
+        "api_version": api_version,
+        "default_send_mode": send_mode,
+        "api_configured": bool(phone_number_id and access_token),
+        "env_locked": bool(env_phone_id or env_token),
+    }
+
+
+def build_whatsapp_share_url(to_digits, participant_name, download_url, count=1, conference=None):
+    """Build a wa.me link with a friendly pre-filled message and download link."""
+    conf = conference or load_config()["conference"]
+    if count > 1:
+        msg = (
+            f"Hello {participant_name}! 🎉\n\n"
+            f"Thank you for participating in *{conf['event']}* organised by *{conf['college']}*.\n"
+            f"Download your *{count} high-clarity framed photos* here:\n{download_url}\n\n"
+            f"_{conf['caption']}_"
+        )
+    else:
+        msg = (
+            f"Hello {participant_name}! 🎉\n\n"
+            f"Thank you for participating in *{conf['event']}* organised by *{conf['college']}*.\n"
+            f"Download your *high-clarity framed photo* here:\n{download_url}\n\n"
+            f"_{conf['caption']}_"
+        )
+    encoded = urllib.parse.quote(msg, safe="")
+    return f"https://wa.me/{to_digits}?text={encoded}"
+
+
+def prepare_whatsapp_media(file_path, mode="image"):
+    """
+    Prepare high-clarity image bytes for WhatsApp Cloud API.
+    - For 'document': sends the exact lossless original PNG bytes (up to 100 MB supported).
+    - For 'image': WhatsApp enforces a 5 MB limit; sends exact PNG if <= 4.8 MB,
+      otherwise converts cleanly to high-clarity JPEG (quality=95, subsampling=0).
+    Returns (raw_bytes, mime_type, ext).
+    """
+    with open(file_path, "rb") as f:
+        png_bytes = f.read()
+
+    max_image_bytes = int(4.8 * 1024 * 1024)
+    if mode == "document" or len(png_bytes) <= max_image_bytes:
+        return png_bytes, "image/png", ".png"
+
+    with Image.open(io.BytesIO(png_bytes)) as img:
+        rgb = img.convert("RGB")
+        for quality, max_side in ((95, 2400), (92, 2048), (88, 1600)):
+            work = rgb.copy()
+            if max(work.size) > max_side:
+                work.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            work.save(buf, format="JPEG", quality=quality, subsampling=0, optimize=True)
+            data = buf.getvalue()
+            if len(data) <= max_image_bytes:
+                return data, "image/jpeg", ".jpg"
+    return data, "image/jpeg", ".jpg"
+
+
+def _encode_multipart_form(fields, file_field_name, filename, file_bytes, mime_type):
+    boundary = f"----ICFCSEEBooth{uuid.uuid4().hex}"
+    body = bytearray()
+    for name, value in fields.items():
+        body.extend(f"--{boundary}\r\n".encode("utf-8"))
+        body.extend(f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode("utf-8"))
+        body.extend(f"{value}\r\n".encode("utf-8"))
+
+    body.extend(f"--{boundary}\r\n".encode("utf-8"))
+    body.extend(
+        f'Content-Disposition: form-data; name="{file_field_name}"; filename="{filename}"\r\n'.encode("utf-8")
+    )
+    body.extend(f"Content-Type: {mime_type}\r\n\r\n".encode("utf-8"))
+    body.extend(file_bytes)
+    body.extend(b"\r\n")
+    body.extend(f"--{boundary}--\r\n".encode("utf-8"))
+    return bytes(body), f"multipart/form-data; boundary={boundary}"
+
+
+def send_whatsapp_media_cloud_api(to_digits, file_path, friendly_name, caption, mode="image", wa_cfg=None):
+    """
+    Upload a photo to Meta WhatsApp Cloud API and deliver it directly to to_digits.
+    Returns (True, {"message_id": ..., "media_id": ..., "mime_type": ...}) on success,
+    or (False, {"error": "..."}) on failure.
+    """
+    cfg = wa_cfg or get_whatsapp_config()
+    if not cfg["api_configured"]:
+        return False, {"error": "WhatsApp Cloud API credentials are not configured yet."}
+
+    raw_bytes, mime_type, ext = prepare_whatsapp_media(file_path, mode=mode)
+    if not friendly_name.lower().endswith(ext):
+        base_name = os.path.splitext(friendly_name)[0]
+        friendly_name = base_name + ext
+
+    base_graph = f"https://graph.facebook.com/{cfg['api_version']}/{cfg['phone_number_id']}"
+    auth_header = f"Bearer {cfg['access_token']}"
+
+    # 1. Upload media to Meta
+    try:
+        mp_body, mp_ct = _encode_multipart_form(
+            {"messaging_product": "whatsapp", "type": mime_type},
+            "file",
+            friendly_name,
+            raw_bytes,
+            mime_type,
+        )
+        media_req = urllib.request.Request(
+            f"{base_graph}/media",
+            data=mp_body,
+            headers={"Authorization": auth_header, "Content-Type": mp_ct},
+            method="POST",
+        )
+        with urllib.request.urlopen(media_req, timeout=45) as resp:
+            media_data = json.loads(resp.read().decode("utf-8"))
+        media_id = media_data.get("id")
+        if not media_id:
+            return False, {"error": "WhatsApp did not return a media ID."}
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_msg = json.loads(err_text).get("error", {}).get("message", err_text)
+        except ValueError:
+            err_msg = err_text
+        return False, {"error": f"Media upload failed: {err_msg}"}
+    except Exception as exc:
+        return False, {"error": f"Media upload error: {exc}"}
+
+    # 2. Send image or document message to recipient
+    if mode == "document":
+        msg_payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to_digits,
+            "type": "document",
+            "document": {
+                "id": media_id,
+                "caption": caption,
+                "filename": friendly_name,
+            },
+        }
+    else:
+        msg_payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to_digits,
+            "type": "image",
+            "image": {
+                "id": media_id,
+                "caption": caption,
+            },
+        }
+
+    try:
+        send_req = urllib.request.Request(
+            f"{base_graph}/messages",
+            data=json.dumps(msg_payload).encode("utf-8"),
+            headers={"Authorization": auth_header, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(send_req, timeout=30) as resp:
+            send_data = json.loads(resp.read().decode("utf-8"))
+        message_id = ((send_data.get("messages") or [{}])[0]).get("id", "")
+        return True, {"message_id": message_id, "media_id": media_id, "mime_type": mime_type}
+    except urllib.error.HTTPError as exc:
+        err_text = exc.read().decode("utf-8", errors="replace")
+        try:
+            err_msg = json.loads(err_text).get("error", {}).get("message", err_text)
+        except ValueError:
+            err_msg = err_text
+        return False, {"error": f"WhatsApp send failed: {err_msg}"}
+    except Exception as exc:
+        return False, {"error": f"WhatsApp send error: {exc}"}
+
+
+def deliver_photos_via_whatsapp(photo_rows, to_digits, mode="image"):
+    """Attempt to deliver one or more saved photo records via WhatsApp Cloud API."""
+    cfg = load_config()
+    conf = cfg["conference"]
+    wa_cfg = get_whatsapp_config()
+
+    if not wa_cfg["api_configured"]:
+        return {
+            "status": "manual_required",
+            "sent_count": 0,
+            "total_count": len(photo_rows),
+            "results": [],
+            "error": "",
+        }
+
+    results = []
+    sent_count = 0
+    for row in photo_rows:
+        file_path = os.path.join(UPLOADS_DIR, row["filename"])
+        friendly = safe_download_filename(row["participant_name"], row.get("frame_name", ""))
+        caption = (
+            f"🎉 {row['participant_name']} — {row.get('frame_name', conf['event'])}\n"
+            f"{conf['caption']} | {conf['college']}"
+        )
+        ok, info = send_whatsapp_media_cloud_api(
+            to_digits=to_digits,
+            file_path=file_path,
+            friendly_name=friendly,
+            caption=caption,
+            mode=mode,
+            wa_cfg=wa_cfg,
+        )
+        if ok:
+            sent_count += 1
+        results.append(
+            {
+                "photo_id": row["id"],
+                "frame_name": row.get("frame_name", ""),
+                "ok": ok,
+                **info,
+            }
+        )
+
+    if sent_count == len(photo_rows):
+        status = "sent"
+        err = ""
+    elif sent_count > 0:
+        status = "partial"
+        err = next((r.get("error", "") for r in results if not r["ok"]), "")
+    else:
+        status = "failed"
+        err = results[0].get("error", "Could not send via WhatsApp Cloud API.") if results else "No photos to send."
+
+    return {
+        "status": status,
+        "sent_count": sent_count,
+        "total_count": len(photo_rows),
+        "results": results,
+        "error": err,
+    }
+
+
 def verify_admin_password(candidate):
     """Verify admin password against ADMIN_PASSWORD env var or config.json."""
     if not candidate:
@@ -530,6 +823,7 @@ def booth():
     config = load_config()
     active_frames = [frame_public_dict(f) for f in config.get("frames", []) if f.get("active", True)]
     base_url, url_source = get_public_base_url()
+    wa_cfg = get_whatsapp_config()
     return render_template(
         "booth.html",
         conference=config["conference"],
@@ -538,6 +832,9 @@ def booth():
         url_source=url_source,
         is_localhost=is_localhost_url(base_url),
         incoming_folder=get_incoming_dir(),
+        whatsapp_api_configured=wa_cfg["api_configured"],
+        whatsapp_default_cc=wa_cfg["default_country_code"],
+        whatsapp_default_mode=wa_cfg["default_send_mode"],
     )
 
 
@@ -662,6 +959,7 @@ def gallery():
     base_url, url_source = get_public_base_url()
     frames = [frame_public_dict(f) for f in config.get("frames", [])]
     photos = [enrich_photo_dict(p, base_url) for p in database.get_all_photos()]
+    wa_cfg = get_whatsapp_config()
     return render_template(
         "gallery.html",
         conference=config["conference"],
@@ -670,6 +968,8 @@ def gallery():
         public_url=base_url,
         url_source=url_source,
         is_localhost=is_localhost_url(base_url),
+        whatsapp_api_configured=wa_cfg["api_configured"],
+        whatsapp_default_cc=wa_cfg["default_country_code"],
     )
 
 
@@ -774,6 +1074,8 @@ def api_generate():
     image_data = str(payload.get("image_data", "")).strip()
     batch_payload = {
         "participant_name": payload.get("participant_name", ""),
+        "whatsapp_number": payload.get("whatsapp_number", ""),
+        "send_format": payload.get("send_format", "image"),
         "archive_consent": payload.get("archive_consent", True),
         "items": [{"frame_id": frame_id, "image_data": image_data}],
     }
@@ -782,21 +1084,35 @@ def api_generate():
 
 @app.route("/api/generate-batch", methods=["POST"])
 def api_generate_batch():
-    """Multi-frame generation endpoint — saves multiple framed PNGs under one shared QR batch."""
+    """Multi-frame generation endpoint — saves high-clarity PNGs and sends via WhatsApp."""
     payload = request.get_json(silent=True) or {}
     return _process_generate_batch(payload, single_response=False)
 
 
 def _process_generate_batch(payload, single_response=False):
     participant_name = str(payload.get("participant_name", "")).strip()
+    raw_whatsapp = str(payload.get("whatsapp_number", "")).strip()
+    send_format = str(payload.get("send_format") or "image").strip().lower()
+    if send_format not in ("image", "document"):
+        send_format = "image"
     items = payload.get("items") or []
-    # Every photo is saved to the conference gallery by default per updated requirements
     archive_consent = bool(payload.get("archive_consent", True))
 
     if not participant_name:
         return jsonify({"error": "Please enter your full name."}), 400
     if len(participant_name) > 80:
         return jsonify({"error": "Name must be 80 characters or fewer."}), 400
+
+    wa_cfg = get_whatsapp_config()
+    normalized_wa = ""
+    if raw_whatsapp:
+        try:
+            normalized_wa = normalize_whatsapp_number(raw_whatsapp, wa_cfg["default_country_code"])
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+    elif not single_response:
+        return jsonify({"error": "Please enter the WhatsApp number to send the photo(s)."}), 400
+
     if not isinstance(items, list) or not items:
         return jsonify({"error": "Please select at least one frame."}), 400
     if len(items) > MAX_BATCH_FRAMES:
@@ -819,6 +1135,7 @@ def _process_generate_batch(payload, single_response=False):
     batch_id = uuid.uuid4().hex
     base_url, url_source = get_public_base_url()
     saved_photos = []
+    saved_rows = []
 
     for frame, raw_bytes in decoded_items:
         photo_id = uuid.uuid4().hex
@@ -835,17 +1152,23 @@ def _process_generate_batch(payload, single_response=False):
             frame_name=frame["name"],
             archive_consent=archive_consent,
             batch_id=batch_id,
+            whatsapp_number=normalized_wa,
         )
+        row = {
+            "id": photo_id,
+            "batch_id": batch_id,
+            "filename": filename,
+            "participant_name": participant_name,
+            "frame_id": frame["id"],
+            "frame_name": frame["name"],
+            "created_at": created_at,
+            "archive_consent": archive_consent,
+            "whatsapp_number": normalized_wa,
+        }
+        saved_rows.append(row)
         saved_photos.append(
             {
-                "id": photo_id,
-                "batch_id": batch_id,
-                "filename": filename,
-                "participant_name": participant_name,
-                "frame_id": frame["id"],
-                "frame_name": frame["name"],
-                "created_at": created_at,
-                "archive_consent": archive_consent,
+                **row,
                 "download_url": f"{base_url}{url_for('download_page', photo_id=photo_id)}",
                 "image_url": url_for("serve_upload", filename=filename),
                 "download_file_url": url_for("download_photo_file", photo_id=photo_id),
@@ -855,24 +1178,125 @@ def _process_generate_batch(payload, single_response=False):
         )
 
     if len(saved_photos) == 1:
-        primary_qr_url = saved_photos[0]["download_url"]
+        primary_download_url = saved_photos[0]["download_url"]
     else:
-        primary_qr_url = f"{base_url}{url_for('download_batch_page', batch_id=batch_id)}"
+        primary_download_url = f"{base_url}{url_for('download_batch_page', batch_id=batch_id)}"
+
+    whatsapp_delivery = {
+        "status": "skipped",
+        "sent_count": 0,
+        "total_count": len(saved_rows),
+        "results": [],
+        "error": "",
+    }
+    wa_share_url = ""
+    if normalized_wa:
+        wa_share_url = build_whatsapp_share_url(
+            normalized_wa,
+            participant_name,
+            primary_download_url,
+            count=len(saved_photos),
+            conference=config["conference"],
+        )
+        whatsapp_delivery = deliver_photos_via_whatsapp(saved_rows, normalized_wa, mode=send_format)
+        for p in saved_photos:
+            p["whatsapp_share_url"] = build_whatsapp_share_url(
+                normalized_wa,
+                participant_name,
+                p["download_url"],
+                count=1,
+                conference=config["conference"],
+            )
 
     if single_response:
-        return jsonify(saved_photos[0])
+        single_out = dict(saved_photos[0])
+        single_out["whatsapp_delivery"] = whatsapp_delivery
+        single_out["whatsapp_display"] = format_whatsapp_display(normalized_wa)
+        single_out["whatsapp_share_url"] = wa_share_url
+        return jsonify(single_out)
 
     return jsonify(
         {
             "batch_id": batch_id,
             "participant_name": participant_name,
+            "whatsapp_number": normalized_wa,
+            "whatsapp_display": format_whatsapp_display(normalized_wa),
+            "whatsapp_api_configured": wa_cfg["api_configured"],
+            "whatsapp_delivery": whatsapp_delivery,
+            "whatsapp_share_url": wa_share_url,
+            "send_format": send_format,
             "count": len(saved_photos),
             "photos": saved_photos,
-            "qr_url": primary_qr_url,
+            "download_url": primary_download_url,
+            "qr_url": primary_download_url,
             "gallery_url": url_for("gallery"),
             "is_localhost": is_localhost_url(base_url),
             "url_source": url_source,
             "public_url": base_url,
+        }
+    )
+
+
+@app.route("/api/whatsapp/send", methods=["POST"])
+def api_whatsapp_send():
+    """Send or resend an existing photo or batch to a WhatsApp number."""
+    payload = request.get_json(silent=True) or {}
+    photo_id = str(payload.get("photo_id") or "").strip()
+    batch_id = str(payload.get("batch_id") or "").strip()
+    raw_whatsapp = str(payload.get("whatsapp_number") or "").strip()
+    send_format = str(payload.get("send_format") or "image").strip().lower()
+    if send_format not in ("image", "document"):
+        send_format = "image"
+
+    wa_cfg = get_whatsapp_config()
+    try:
+        to_digits = normalize_whatsapp_number(raw_whatsapp, wa_cfg["default_country_code"])
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    rows = []
+    if photo_id:
+        row = database.get_photo_by_id(photo_id)
+        if row and os.path.isfile(os.path.join(UPLOADS_DIR, row["filename"])):
+            rows = [row]
+            database.update_photo_whatsapp(photo_id, to_digits)
+    elif batch_id:
+        rows = [
+            r for r in database.get_photos_by_batch(batch_id)
+            if os.path.isfile(os.path.join(UPLOADS_DIR, r["filename"]))
+        ]
+        if rows:
+            database.update_batch_whatsapp(batch_id, to_digits)
+    else:
+        return jsonify({"error": "Missing photo or batch ID."}), 400
+
+    if not rows:
+        return jsonify({"error": "Photo(s) not found."}), 404
+
+    base_url, _ = get_public_base_url()
+    if len(rows) == 1:
+        download_url = f"{base_url}{url_for('download_page', photo_id=rows[0]['id'])}"
+    else:
+        download_url = f"{base_url}{url_for('download_batch_page', batch_id=batch_id or rows[0]['batch_id'])}"
+
+    config = load_config()
+    delivery = deliver_photos_via_whatsapp(rows, to_digits, mode=send_format)
+    share_url = build_whatsapp_share_url(
+        to_digits,
+        rows[0]["participant_name"],
+        download_url,
+        count=len(rows),
+        conference=config["conference"],
+    )
+
+    return jsonify(
+        {
+            "whatsapp_number": to_digits,
+            "whatsapp_display": format_whatsapp_display(to_digits),
+            "whatsapp_api_configured": wa_cfg["api_configured"],
+            "whatsapp_delivery": delivery,
+            "whatsapp_share_url": share_url,
+            "download_url": download_url,
         }
     )
 
@@ -910,6 +1334,7 @@ def api_delete_batch(batch_id):
 def admin():
     config = load_config()
     base_url, url_source = get_public_base_url()
+    wa_cfg = get_whatsapp_config()
     return render_template(
         "admin.html",
         conference=config["conference"],
@@ -919,6 +1344,7 @@ def admin():
         resolved_public_url=base_url,
         url_source=url_source,
         lan_ip=get_lan_ip(),
+        wa_cfg=wa_cfg,
     )
 
 
@@ -930,6 +1356,7 @@ def admin_login():
         return redirect(url_for("admin"))
     config = load_config()
     base_url, url_source = get_public_base_url()
+    wa_cfg = get_whatsapp_config()
     return render_template(
         "admin.html",
         conference=config["conference"],
@@ -940,6 +1367,7 @@ def admin_login():
         resolved_public_url=base_url,
         url_source=url_source,
         lan_ip=get_lan_ip(),
+        wa_cfg=wa_cfg,
     ), 401
 
 
@@ -1140,16 +1568,46 @@ def api_admin_delete_frame(frame_id):
 @admin_required
 def api_admin_settings():
     payload = request.get_json(silent=True) or {}
-    public_url = str(payload.get("public_url", "")).strip().rstrip("/")
-    if public_url:
-        parsed = urlparse(public_url)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-            return jsonify({"error": "Public URL must start with http:// or https:// (e.g., https://photos.icfcsee.org)."}), 400
     config = load_config()
-    config["public_url"] = public_url
+
+    if "public_url" in payload:
+        public_url = str(payload.get("public_url", "")).strip().rstrip("/")
+        if public_url:
+            parsed = urlparse(public_url)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                return jsonify({"error": "Public URL must start with http:// or https:// (e.g., https://photos.icfcsee.org)."}), 400
+        config["public_url"] = public_url
+
+    wa = config.setdefault("whatsapp", {})
+    if "whatsapp_country_code" in payload:
+        cc = re.sub(r"\D+", "", str(payload.get("whatsapp_country_code") or "91")) or "91"
+        wa["default_country_code"] = cc[:4]
+    if "whatsapp_phone_number_id" in payload:
+        wa["phone_number_id"] = str(payload.get("whatsapp_phone_number_id") or "").strip()
+    if "whatsapp_access_token" in payload:
+        tok = str(payload.get("whatsapp_access_token") or "").strip()
+        if tok:
+            wa["access_token"] = tok
+    if "clear_whatsapp_token" in payload and payload.get("clear_whatsapp_token"):
+        wa["access_token"] = ""
+    if "whatsapp_default_mode" in payload:
+        mode = str(payload.get("whatsapp_default_mode") or "image").strip().lower()
+        if mode in ("image", "document"):
+            wa["default_send_mode"] = mode
+
     save_config(config)
     base_url, url_source = get_public_base_url()
-    return jsonify({"public_url": public_url, "resolved_public_url": base_url, "url_source": url_source})
+    wa_cfg = get_whatsapp_config()
+    return jsonify(
+        {
+            "public_url": config.get("public_url", ""),
+            "resolved_public_url": base_url,
+            "url_source": url_source,
+            "whatsapp_api_configured": wa_cfg["api_configured"],
+            "whatsapp_default_country_code": wa_cfg["default_country_code"],
+            "whatsapp_default_mode": wa_cfg["default_send_mode"],
+        }
+    )
 
 
 @app.after_request

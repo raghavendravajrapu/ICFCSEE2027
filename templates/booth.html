@@ -42,11 +42,11 @@
         </button>
         <span class="step-connector"></span>
         <button type="button" class="step-pill" data-step="3">
-          <span class="step-index">3</span> Name
+          <span class="step-index">3</span> Details
         </button>
         <span class="step-connector"></span>
         <button type="button" class="step-pill" data-step="4">
-          <span class="step-index">4</span> Download
+          <span class="step-index">4</span> WhatsApp
         </button>
       </nav>
 
@@ -159,11 +159,11 @@
         </div>
       </section>
 
-      <!-- STEP 3: PARTICIPANT NAME -->
-      <section class="glass-panel booth-step" data-step="3" aria-label="Personalise your conference memory">
+      <!-- STEP 3: PARTICIPANT NAME & WHATSAPP NUMBER -->
+      <section class="glass-panel booth-step" data-step="3" aria-label="Personalise and send to WhatsApp">
         <div class="panel-header">
-          <h2>Personalise Your Conference Memory</h2>
-          <p>Enter only your full name — it will be added to every frame you selected.</p>
+          <h2>Personalise &amp; Enter WhatsApp Number</h2>
+          <p>Enter the participant's full name and WhatsApp number to send their high-clarity framed photo(s).</p>
         </div>
 
         <div id="generateAlert" class="alert-box alert-error" style="display:none;"></div>
@@ -172,7 +172,7 @@
           <div class="preview-card">
             <canvas id="namePreviewCanvas"></canvas>
             <div id="namePreviewTabs" class="preview-tabs"></div>
-            <p class="preview-label">Live preview • Exported as high-quality PNG</p>
+            <p class="preview-label">Live preview • Sent in high clarity</p>
           </div>
 
           <div>
@@ -188,19 +188,47 @@
               >
             </div>
 
+            <div class="form-group">
+              <label for="whatsappNumberInput">WhatsApp Number</label>
+              <input
+                type="tel"
+                id="whatsappNumberInput"
+                class="form-control form-control-lg"
+                placeholder="e.g., 9876543210 or +91 9876543210"
+                maxlength="22"
+                inputmode="tel"
+                autocomplete="tel"
+              >
+              <small style="display:block;color:var(--text-muted);font-size:0.78rem;margin-top:6px;">
+                10-digit numbers automatically use country code <strong>+{{ whatsapp_default_cc }}</strong>. Include <code>+</code> for international numbers (e.g., +1 415 555 0199).
+              </small>
+            </div>
+
+            <div class="form-group">
+              <label for="sendFormatSelect">WhatsApp Image Clarity</label>
+              <select id="sendFormatSelect" class="form-control">
+                <option value="image" {% if whatsapp_default_mode == 'image' %}selected{% endif %}>High-Clarity Photo (appears as image in WhatsApp chat)</option>
+                <option value="document" {% if whatsapp_default_mode == 'document' %}selected{% endif %}>Original HD PNG File (zero compression document)</option>
+              </select>
+            </div>
+
             <label class="consent-box" for="archiveConsent">
               <input type="checkbox" id="archiveConsent" checked>
               <span>
-                <strong>Save to Conference Gallery:</strong> Every generated photograph is stored in the {{ conference.event }} Conference Gallery so you can view, download, or share it anytime. You can also delete your photo from its download page.
+                <strong>Save to Conference Gallery:</strong> Every generated photograph is stored in the {{ conference.event }} Conference Gallery so organizers can view, download, or resend anytime.
               </span>
             </label>
 
-            <button type="button" id="generatePhotoBtn" class="btn btn-gold btn-lg" style="width:100%;">
-              ✨ Generate My Photo
+            <button type="button" id="generatePhotoBtn" class="btn btn-whatsapp btn-lg" style="width:100%;">
+              💬 Generate &amp; Send to WhatsApp
             </button>
 
-            <p class="info-note" style="text-align:left;margin-top:16px;">
-              Your photo proportions and original face are kept intact without distortion.
+            <p class="info-note" style="text-align:left;margin-top:14px;">
+              {% if whatsapp_api_configured %}
+                ✔ WhatsApp Cloud API is connected — high-clarity images are sent automatically!
+              {% else %}
+                ℹ Direct WhatsApp sending will open a pre-filled WhatsApp message &amp; share options right away. To send images automatically without opening WhatsApp, configure <strong>Admin → WhatsApp Settings</strong>.
+              {% endif %}
             </p>
           </div>
         </div>
@@ -211,41 +239,47 @@
         </div>
       </section>
 
-      <!-- STEP 4: GENERATED MULTIPLE PHOTOS & QR DOWNLOAD -->
-      <section class="glass-panel booth-step" data-step="4" aria-label="Download your photographs">
+      <!-- STEP 4: GENERATED MULTIPLE PHOTOS & WHATSAPP DELIVERY -->
+      <section class="glass-panel booth-step" data-step="4" aria-label="WhatsApp delivery and downloads">
         <div class="panel-header">
           <h2 id="resultHeadingCount">Your Conference Memory Is Ready!</h2>
           <p>{{ conference.caption }} — Saved to the Conference Gallery</p>
         </div>
 
-        <div class="split-layout" style="grid-template-columns:1.35fr 0.9fr;">
+        <div class="split-layout" style="grid-template-columns:1.35fr 0.95fr;">
           <div>
             <div id="generatedResultsGrid" class="results-grid"></div>
           </div>
 
-          <div class="qr-card">
-            <h3 id="qrHeading" style="font-family:var(--font-display);font-size:1.1rem;color:#fff;margin-bottom:6px;">
-              Scan QR Code to Download
+          <div class="qr-card wa-card">
+            <h3 id="waHeading" style="font-family:var(--font-display);font-size:1.12rem;color:#fff;margin-bottom:6px;">
+              WhatsApp Delivery
             </h3>
-            <p style="font-size:0.86rem;color:var(--text-muted);">
-              Point your phone's camera at this QR code to open &amp; download your PNGs on mobile.
-            </p>
+            <p id="waRecipientText" style="font-size:0.9rem;color:#bbf7d0;font-weight:600;margin-bottom:12px;"></p>
 
-            <div class="qr-frame">
-              <div id="qrCodeContainer" aria-label="Download QR code"></div>
-            </div>
+            <div id="waStatusBox" class="alert-box alert-success" style="text-align:left;font-size:0.86rem;margin-bottom:14px;"></div>
 
-            <div id="wifiQrNote" class="alert-box alert-success" style="display:none;text-align:left;font-size:0.78rem;"></div>
-
-            <div id="resultLinkText" class="qr-link-text"></div>
-
-            <div class="controls-row" style="margin-top:8px;">
-              <button type="button" id="copyLinkBtn" class="btn btn-outline btn-sm">
-                📋 Copy Link
+            <div class="controls-row" style="flex-direction:column;gap:10px;margin-top:6px;">
+              <a id="waOpenChatBtn" href="#" target="_blank" rel="noopener" class="btn btn-whatsapp btn-lg" style="width:100%;">
+                💬 Open WhatsApp &amp; Send
+              </a>
+              <button type="button" id="waShareFilesBtn" class="btn btn-primary" style="width:100%;display:none;">
+                📤 Share Actual Image(s)
               </button>
-              <a id="resultPageLink" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+              <a id="resultPageLink" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="width:100%;">
                 Open Download Page ↗
               </a>
+            </div>
+
+            <div style="margin-top:18px;padding-top:14px;border-top:1px solid rgba(56,189,248,0.18);text-align:left;">
+              <label for="resendWhatsappInput" style="display:block;font-size:0.8rem;color:var(--text-muted);margin-bottom:6px;">
+                Send / Resend to another WhatsApp number:
+              </label>
+              <div style="display:flex;gap:8px;">
+                <input type="tel" id="resendWhatsappInput" class="form-control" placeholder="+91 9876543210" inputmode="tel" style="padding:9px 12px;font-size:0.9rem;">
+                <button type="button" id="resendWhatsappBtn" class="btn btn-whatsapp btn-sm">Send</button>
+              </div>
+              <div id="resendStatusMsg" style="font-size:0.78rem;margin-top:6px;color:var(--text-muted);"></div>
             </div>
           </div>
         </div>
@@ -268,10 +302,10 @@
 
   <script>
     window.INITIAL_FRAMES = {{ frames | tojson }};
+    window.WHATSAPP_API_CONFIGURED = {{ whatsapp_api_configured | tojson }};
+    window.WHATSAPP_DEFAULT_CC = {{ whatsapp_default_cc | tojson }};
   </script>
 
-  <!-- Local bundled QRCode.js library (works 100% offline with zero internet!) -->
-  <script src="{{ url_for('static', filename='qrcode.min.js') }}"></script>
   <script src="{{ url_for('static', filename='script.js', v=js_v) }}"></script>
 </body>
 </html>

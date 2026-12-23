@@ -31,25 +31,28 @@ def init_db():
                 frame_id TEXT NOT NULL,
                 frame_name TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                archive_consent INTEGER NOT NULL DEFAULT 1
+                archive_consent INTEGER NOT NULL DEFAULT 1,
+                whatsapp_number TEXT DEFAULT ''
             )
             """
         )
-        # Safe migration for existing databases created before batch_id existed
+        # Safe migrations for existing databases
         cols = [row[1] for row in conn.execute("PRAGMA table_info(photos)").fetchall()]
         if "batch_id" not in cols:
             conn.execute("ALTER TABLE photos ADD COLUMN batch_id TEXT")
+        if "whatsapp_number" not in cols:
+            conn.execute("ALTER TABLE photos ADD COLUMN whatsapp_number TEXT DEFAULT ''")
         conn.commit()
 
 
-def save_photo(photo_id, participant_name, filename, frame_id, frame_name, archive_consent=True, batch_id=None):
+def save_photo(photo_id, participant_name, filename, frame_id, frame_name, archive_consent=True, batch_id=None, whatsapp_number=""):
     """Insert a generated photograph record into SQLite."""
     created_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     with get_connection() as conn:
         conn.execute(
             """
-            INSERT INTO photos (id, batch_id, participant_name, filename, frame_id, frame_name, created_at, archive_consent)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO photos (id, batch_id, participant_name, filename, frame_id, frame_name, created_at, archive_consent, whatsapp_number)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 photo_id,
@@ -60,10 +63,28 @@ def save_photo(photo_id, participant_name, filename, frame_id, frame_name, archi
                 frame_name,
                 created_at,
                 1 if archive_consent else 0,
+                whatsapp_number or "",
             ),
         )
         conn.commit()
     return created_at
+
+
+def update_photo_whatsapp(photo_id, whatsapp_number):
+    """Update the WhatsApp number associated with a single photo."""
+    with get_connection() as conn:
+        conn.execute("UPDATE photos SET whatsapp_number = ? WHERE id = ?", (whatsapp_number, photo_id))
+        conn.commit()
+
+
+def update_batch_whatsapp(batch_id, whatsapp_number):
+    """Update the WhatsApp number for every photo in a batch."""
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE photos SET whatsapp_number = ? WHERE batch_id = ? OR id = ?",
+            (whatsapp_number, batch_id, batch_id),
+        )
+        conn.commit()
 
 
 def get_photo_by_id(photo_id):

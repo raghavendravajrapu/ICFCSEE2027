@@ -242,6 +242,22 @@ body::before {
   box-shadow: 0 8px 24px rgba(16, 185, 129, 0.3);
 }
 
+.btn-whatsapp {
+  color: #032010;
+  background: linear-gradient(135deg, #4ade80 0%, #25d366 55%, #16a34a 100%);
+  box-shadow: 0 8px 26px rgba(37, 211, 102, 0.32);
+  font-weight: 700;
+}
+
+.btn-whatsapp:hover:not(:disabled) {
+  box-shadow: 0 10px 34px rgba(37, 211, 102, 0.5);
+}
+
+.wa-card {
+  border-color: rgba(37, 211, 102, 0.42);
+  box-shadow: 0 0 28px rgba(37, 211, 102, 0.14);
+}
+
 .btn-outline {
   color: var(--cyan);
   background: rgba(0, 229, 255, 0.06);

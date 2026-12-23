@@ -87,7 +87,7 @@
       <div class="admin-tabs">
         <button type="button" class="tab-btn active" data-tab="photos">Saved Photographs</button>
         <button type="button" class="tab-btn" data-tab="frames">Manage Frames</button>
-        <button type="button" class="tab-btn" data-tab="settings">QR Public URL</button>
+        <button type="button" class="tab-btn" data-tab="settings">WhatsApp &amp; URL Settings</button>
       </div>
 
       <!-- TAB 1: SAVED PHOTOGRAPHS -->
@@ -163,30 +163,64 @@
         <div id="adminFramesGrid" class="admin-frames-grid"></div>
       </section>
 
-      <!-- TAB 3: PUBLIC URL SETTINGS -->
+      <!-- TAB 3: WHATSAPP & PUBLIC URL SETTINGS -->
       <section class="glass-panel admin-tab-panel" id="tab-settings">
-        <h3 style="font-family:var(--font-display);font-size:1.15rem;color:var(--cyan);margin-bottom:8px;">
-          Public URL for Mobile QR Codes
+        <h3 style="font-family:var(--font-display);font-size:1.15rem;color:#4ade80;margin-bottom:8px;">
+          WhatsApp Image Delivery Settings
         </h3>
-        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:18px;">
-          QR codes automatically use your Wi-Fi IP when running locally{% if lan_ip %} (detected: <strong>http://{{ lan_ip }}:5000</strong>){% endif %}. For permanent online access on 4G/5G phones, deploy the app and set your HTTPS Public URL below.
+        <p style="color:var(--text-muted);font-size:0.9rem;margin-bottom:16px;">
+          Enter your <strong>Meta WhatsApp Cloud API</strong> credentials below to automatically deliver high-clarity framed images directly to participants' WhatsApp chats. Without API keys, the booth still works in one-tap <code>wa.me</code> message + direct share mode.
         </p>
 
-        {% if env_public_url %}
-        <div class="alert-box alert-warning" style="max-width:none;">
-          <code>PUBLIC_URL</code> environment variable is currently set and takes priority over this setting. Active QR base URL: <strong>{{ resolved_public_url }}</strong>
+        <div id="waConfigBadge" class="alert-box {% if wa_cfg.api_configured %}alert-success{% else %}alert-warning{% endif %}" style="max-width:640px;">
+          {% if wa_cfg.api_configured %}
+            <strong>✔ WhatsApp Cloud API Connected:</strong> High-clarity images will be sent automatically!
+          {% else %}
+            <strong>Manual WhatsApp Mode:</strong> Add Phone Number ID &amp; Access Token below (or as Render environment variables) to enable automatic image delivery.
+          {% endif %}
+        </div>
+
+        {% if wa_cfg.env_locked %}
+        <div class="alert-box alert-warning" style="max-width:640px;">
+          <code>WHATSAPP_PHONE_NUMBER_ID</code> / <code>WHATSAPP_ACCESS_TOKEN</code> environment variables are set on the host and take priority over values saved here.
         </div>
         {% endif %}
 
-        <form id="settingsForm" style="max-width:580px;">
+        <form id="settingsForm" style="max-width:640px;">
+          <div class="coord-grid" style="grid-template-columns:1fr 1fr;margin-bottom:14px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="waCountryCodeInput">Default Country Code</label>
+              <input type="text" id="waCountryCodeInput" class="form-control" value="{{ wa_cfg.default_country_code }}" placeholder="91">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="waDefaultModeSelect">Default Clarity Mode</label>
+              <select id="waDefaultModeSelect" class="form-control">
+                <option value="image" {% if wa_cfg.default_send_mode == 'image' %}selected{% endif %}>High-Clarity Photo (image)</option>
+                <option value="document" {% if wa_cfg.default_send_mode == 'document' %}selected{% endif %}>Original HD PNG File (document)</option>
+              </select>
+            </div>
+          </div>
+
           <div class="form-group">
-            <label for="publicUrlInput">Deployed Public URL</label>
-            <input type="url" id="publicUrlInput" class="form-control" value="{{ public_url }}" placeholder="https://photos.icfcsee2027.example.com">
+            <label for="waPhoneIdInput">Meta WhatsApp Phone Number ID</label>
+            <input type="text" id="waPhoneIdInput" class="form-control" value="{{ wa_cfg.phone_number_id }}" placeholder="e.g., 123456789012345">
+          </div>
+
+          <div class="form-group">
+            <label for="waTokenInput">Meta WhatsApp Permanent Access Token</label>
+            <input type="password" id="waTokenInput" class="form-control" placeholder="{% if wa_cfg.access_token %}Token saved — leave blank to keep current token{% else %}Paste your Meta Cloud API access token{% endif %}">
+          </div>
+
+          <hr style="border:none;border-top:1px solid rgba(56,189,248,0.18);margin:20px 0;">
+
+          <div class="form-group">
+            <label for="publicUrlInput">Deployed Public URL (optional — auto-detected on Render)</label>
+            <input type="url" id="publicUrlInput" class="form-control" value="{{ public_url }}" placeholder="https://icfcsee-2027-photo-booth.onrender.com">
           </div>
           <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:16px;">
-            Currently active QR base URL: <strong id="resolvedUrlText" style="color:var(--emerald-bright);">{{ resolved_public_url }}</strong>
+            Active public download link base: <strong id="resolvedUrlText" style="color:var(--emerald-bright);">{{ resolved_public_url }}</strong>
           </p>
-          <button type="submit" class="btn btn-primary">Save Public URL</button>
+          <button type="submit" class="btn btn-whatsapp">Save WhatsApp &amp; URL Settings</button>
         </form>
       </section>
 
@@ -535,22 +569,37 @@
         loadStats();
       });
 
-      // Save Public URL
+      // Save WhatsApp & Public URL Settings
       document.getElementById("settingsForm").addEventListener("submit", async (e) => {
         e.preventDefault();
-        const publicUrl = document.getElementById("publicUrlInput").value.trim();
+        const payload = {
+          public_url: document.getElementById("publicUrlInput").value.trim(),
+          whatsapp_country_code: document.getElementById("waCountryCodeInput").value.trim(),
+          whatsapp_default_mode: document.getElementById("waDefaultModeSelect").value,
+          whatsapp_phone_number_id: document.getElementById("waPhoneIdInput").value.trim(),
+          whatsapp_access_token: document.getElementById("waTokenInput").value.trim(),
+        };
         const resp = await fetch("/api/admin/settings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ public_url: publicUrl }),
+          body: JSON.stringify(payload),
         });
         const data = await resp.json();
         if (!resp.ok) {
-          toast(data.error || "Invalid URL.");
+          toast(data.error || "Could not save settings.");
           return;
         }
         document.getElementById("resolvedUrlText").textContent = data.resolved_public_url;
-        toast("Public URL saved!");
+        document.getElementById("waTokenInput").value = "";
+        const badge = document.getElementById("waConfigBadge");
+        if (data.whatsapp_api_configured) {
+          badge.className = "alert-box alert-success";
+          badge.innerHTML = "<strong>✔ WhatsApp Cloud API Connected:</strong> High-clarity images will be sent automatically!";
+        } else {
+          badge.className = "alert-box alert-warning";
+          badge.innerHTML = "<strong>Manual WhatsApp Mode:</strong> Add Phone Number ID &amp; Access Token below (or as Render environment variables) to enable automatic image delivery.";
+        }
+        toast("WhatsApp & URL settings saved!");
       });
 
       // Initial load

@@ -79,11 +79,12 @@
     </footer>
   </div>
 
-  <script src="{{ url_for('static', filename='qrcode.min.js') }}"></script>
   <script>
     (function () {
       "use strict";
 
+      const DEFAULT_CC = {{ whatsapp_default_cc | tojson }};
+      const WA_API_CONFIGURED = {{ whatsapp_api_configured | tojson }};
       const grid = document.getElementById("galleryGrid");
       const countEl = document.getElementById("galleryCount");
       const searchInput = document.getElementById("gallerySearch");
@@ -127,25 +128,75 @@
         modal.classList.add("open");
       }
 
-      function showQr(photo) {
-        modalTitle.textContent = `Scan QR: ${photo.participant_name}`;
+      function showWhatsAppModal(photo) {
+        modalTitle.textContent = `Send on WhatsApp: ${photo.participant_name}`;
+        const prefill = photo.whatsapp_number ? "+" + photo.whatsapp_number : "";
         modalBody.innerHTML = `
-          <p style="font-size:0.85rem;color:var(--text-muted);margin-bottom:10px;">${photo.frame_name}</p>
-          <div class="qr-frame" style="margin:8px auto 14px;"><div id="modalQrBox"></div></div>
-          <div class="qr-link-text">${photo.download_url}</div>
-          <a href="${photo.download_file_url}" class="btn btn-primary btn-sm">⬇ Download PNG</a>
+          <p style="font-size:0.86rem;color:var(--text-muted);margin-bottom:12px;">${photo.frame_name}</p>
+          <div class="form-group" style="text-align:left;">
+            <label for="galWaNumber">WhatsApp Number</label>
+            <input type="tel" id="galWaNumber" class="form-control" value="${prefill}" placeholder="e.g., 9876543210 or +${DEFAULT_CC} 9876543210" inputmode="tel">
+          </div>
+          <div class="form-group" style="text-align:left;">
+            <label for="galWaFormat">Image Clarity</label>
+            <select id="galWaFormat" class="form-control">
+              <option value="image">High-Clarity Photo (image in chat)</option>
+              <option value="document">Original HD PNG File (document)</option>
+            </select>
+          </div>
+          <div id="galWaStatus" style="display:none;margin-bottom:12px;text-align:left;" class="alert-box"></div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" id="galWaSendBtn" class="btn btn-whatsapp" style="width:100%;">
+              ${WA_API_CONFIGURED ? "💬 Send High-Clarity Image Now" : "💬 Prepare WhatsApp Message"}
+            </button>
+            <a id="galWaOpenLink" href="#" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="display:none;width:100%;">
+              Open WhatsApp Chat ↗
+            </a>
+            <a href="${photo.download_file_url}" class="btn btn-ghost btn-sm" style="width:100%;">⬇ Download PNG</a>
+          </div>
         `;
         modal.classList.add("open");
-        if (typeof window.QRCode === "function") {
-          new window.QRCode(document.getElementById("modalQrBox"), {
-            text: photo.download_url,
-            width: 196,
-            height: 196,
-            colorDark: "#040a18",
-            colorLight: "#ffffff",
-            correctLevel: window.QRCode.CorrectLevel.M,
-          });
-        }
+
+        document.getElementById("galWaSendBtn").addEventListener("click", async () => {
+          const num = document.getElementById("galWaNumber").value.trim();
+          const fmt = document.getElementById("galWaFormat").value;
+          const statusEl = document.getElementById("galWaStatus");
+          const openEl = document.getElementById("galWaOpenLink");
+          const sendBtn = document.getElementById("galWaSendBtn");
+          sendBtn.disabled = true;
+          sendBtn.textContent = "Sending...";
+          statusEl.style.display = "none";
+          openEl.style.display = "none";
+          try {
+            const resp = await fetch("/api/whatsapp/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ photo_id: photo.id, whatsapp_number: num, send_format: fmt }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || "Could not send.");
+            openEl.href = data.whatsapp_share_url;
+            openEl.style.display = "inline-flex";
+            if (data.whatsapp_delivery.status === "sent") {
+              statusEl.className = "alert-box alert-success";
+              statusEl.textContent = `✔ Sent directly to ${data.whatsapp_display}!`;
+            } else if (data.whatsapp_delivery.status === "manual_required") {
+              statusEl.className = "alert-box alert-warning";
+              statusEl.textContent = `Ready! Tap "Open WhatsApp Chat ↗" to send to ${data.whatsapp_display}.`;
+            } else {
+              statusEl.className = "alert-box alert-error";
+              statusEl.textContent = data.whatsapp_delivery.error || "Cloud API failed. Use Open WhatsApp Chat below.";
+            }
+            statusEl.style.display = "block";
+          } catch (err) {
+            statusEl.className = "alert-box alert-error";
+            statusEl.textContent = err.message;
+            statusEl.style.display = "block";
+          } finally {
+            sendBtn.disabled = false;
+            sendBtn.textContent = WA_API_CONFIGURED ? "💬 Send High-Clarity Image Now" : "💬 Prepare WhatsApp Message";
+          }
+        });
       }
 
       function renderPhotos(photos) {
@@ -187,11 +238,12 @@
           dl.style.flex = "1";
           dl.textContent = "⬇ Download";
 
-          const qr = document.createElement("button");
-          qr.type = "button";
-          qr.className = "btn btn-outline btn-sm";
-          qr.textContent = "QR";
-          qr.addEventListener("click", () => showQr(p));
+          const waBtn = document.createElement("button");
+          waBtn.type = "button";
+          waBtn.className = "btn btn-whatsapp btn-sm";
+          waBtn.textContent = "WhatsApp";
+          waBtn.title = "Send this photo on WhatsApp";
+          waBtn.addEventListener("click", () => showWhatsAppModal(p));
 
           const del = document.createElement("button");
           del.type = "button";
@@ -200,7 +252,7 @@
           del.title = "Delete this photo";
           del.addEventListener("click", () => deletePhoto(p));
 
-          actions.append(dl, qr, del);
+          actions.append(dl, waBtn, del);
           body.append(name, meta, actions);
           card.append(img, body);
           grid.appendChild(card);
