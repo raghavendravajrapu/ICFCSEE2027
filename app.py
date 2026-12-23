@@ -398,11 +398,15 @@ def get_whatsapp_config():
     env_token = (os.environ.get("WHATSAPP_ACCESS_TOKEN") or "").strip()
     env_cc = (os.environ.get("WHATSAPP_DEFAULT_COUNTRY_CODE") or "").strip()
     env_ver = (os.environ.get("WHATSAPP_API_VERSION") or "").strip()
+    env_tpl = (os.environ.get("WHATSAPP_TEMPLATE_NAME") or "").strip()
+    env_tpl_lang = (os.environ.get("WHATSAPP_TEMPLATE_LANGUAGE") or "").strip()
 
     phone_number_id = env_phone_id or str(cfg.get("phone_number_id") or "").strip()
     access_token = env_token or str(cfg.get("access_token") or "").strip()
     country_code = re.sub(r"\D+", "", env_cc or str(cfg.get("default_country_code") or "91")) or "91"
     api_version = env_ver or str(cfg.get("api_version") or "v21.0").strip() or "v21.0"
+    template_name = env_tpl or str(cfg.get("template_name") or "").strip()
+    template_language = env_tpl_lang or str(cfg.get("template_language") or "en_US").strip() or "en_US"
     send_mode = str(cfg.get("default_send_mode") or "image").strip().lower()
     if send_mode not in ("image", "document"):
         send_mode = "image"
@@ -412,6 +416,8 @@ def get_whatsapp_config():
         "access_token": access_token,
         "default_country_code": country_code,
         "api_version": api_version,
+        "template_name": template_name,
+        "template_language": template_language,
         "default_send_mode": send_mode,
         "api_configured": bool(phone_number_id and access_token),
         "env_locked": bool(env_phone_id or env_token),
@@ -487,11 +493,21 @@ def _encode_multipart_form(fields, file_field_name, filename, file_bytes, mime_t
     return bytes(body), f"multipart/form-data; boundary={boundary}"
 
 
-def send_whatsapp_media_cloud_api(to_digits, file_path, friendly_name, caption, mode="image", wa_cfg=None):
+def send_whatsapp_media_cloud_api(
+    to_digits,
+    file_path,
+    friendly_name,
+    caption,
+    mode="image",
+    wa_cfg=None,
+    participant_name="",
+    frame_name="",
+):
     """
     Upload a photo to Meta WhatsApp Cloud API and deliver it directly to to_digits.
-    Returns (True, {"message_id": ..., "media_id": ..., "mime_type": ...}) on success,
-    or (False, {"error": "..."}) on failure.
+    If template_name is configured, sends a WhatsApp Template message with the uploaded
+    IMAGE (or DOCUMENT) in the header so FIRST-TIME recipients receive the photo immediately
+    even outside Meta's 24-hour customer service window.
     """
     cfg = wa_cfg or get_whatsapp_config()
     if not cfg["api_configured"]:
@@ -535,8 +551,37 @@ def send_whatsapp_media_cloud_api(to_digits, file_path, friendly_name, caption, 
     except Exception as exc:
         return False, {"error": f"Media upload error: {exc}"}
 
-    # 2. Send image or document message to recipient
-    if mode == "document":
+    # 2. Send template (for first-time outbound chats) OR direct image/document message
+    template_name = (cfg.get("template_name") or "").strip()
+    if template_name:
+        header_param = (
+            {"type": "document", "document": {"id": media_id, "filename": friendly_name}}
+            if mode == "document"
+            else {"type": "image", "image": {"id": media_id}}
+        )
+        components = [{"type": "header", "parameters": [header_param]}]
+        if participant_name or frame_name:
+            components.append(
+                {
+                    "type": "body",
+                    "parameters": [
+                        {"type": "text", "text": participant_name or "Participant"},
+                        {"type": "text", "text": frame_name or "IC-FCSEE 2027"},
+                    ],
+                }
+            )
+        msg_payload = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": to_digits,
+            "type": "template",
+            "template": {
+                "name": template_name,
+                "language": {"code": cfg.get("template_language") or "en_US"},
+                "components": components,
+            },
+        }
+    elif mode == "document":
         msg_payload = {
             "messaging_product": "whatsapp",
             "recipient_type": "individual",
@@ -613,6 +658,8 @@ def deliver_photos_via_whatsapp(photo_rows, to_digits, mode="image"):
             caption=caption,
             mode=mode,
             wa_cfg=wa_cfg,
+            participant_name=row["participant_name"],
+            frame_name=row.get("frame_name", conf["event"]),
         )
         if ok:
             sent_count += 1
@@ -1594,6 +1641,10 @@ def api_admin_settings():
         mode = str(payload.get("whatsapp_default_mode") or "image").strip().lower()
         if mode in ("image", "document"):
             wa["default_send_mode"] = mode
+    if "whatsapp_template_name" in payload:
+        wa["template_name"] = str(payload.get("whatsapp_template_name") or "").strip()
+    if "whatsapp_template_language" in payload:
+        wa["template_language"] = str(payload.get("whatsapp_template_language") or "en_US").strip() or "en_US"
 
     save_config(config)
     base_url, url_source = get_public_base_url()
@@ -1606,8 +1657,41 @@ def api_admin_settings():
             "whatsapp_api_configured": wa_cfg["api_configured"],
             "whatsapp_default_country_code": wa_cfg["default_country_code"],
             "whatsapp_default_mode": wa_cfg["default_send_mode"],
+            "whatsapp_template_name": wa_cfg["template_name"],
+            "whatsapp_template_language": wa_cfg["template_language"],
         }
     )
+
+
+@app.route("/api/admin/whatsapp/test", methods=["POST"])
+@admin_required
+def api_admin_whatsapp_test():
+    """Send a test WhatsApp image (using the college emblem PNG) to verify Cloud API credentials."""
+    payload = request.get_json(silent=True) or {}
+    raw_num = str(payload.get("whatsapp_number") or "").strip()
+    wa_cfg = get_whatsapp_config()
+    if not wa_cfg["api_configured"]:
+        return jsonify({"error": "Save your Phone Number ID and Access Token first."}), 400
+    try:
+        to_digits = normalize_whatsapp_number(raw_num, wa_cfg["default_country_code"])
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    test_img = os.path.join(IMAGES_DIR, "college_emblem.png")
+    conf = load_config()["conference"]
+    ok, info = send_whatsapp_media_cloud_api(
+        to_digits=to_digits,
+        file_path=test_img,
+        friendly_name="IC-FCSEE-2027-Test.png",
+        caption=f"✅ Test successful! {conf['event']} WhatsApp image delivery is working.",
+        mode=wa_cfg["default_send_mode"],
+        wa_cfg=wa_cfg,
+        participant_name="Test Participant",
+        frame_name=conf["event"],
+    )
+    if not ok:
+        return jsonify({"ok": False, "error": info.get("error", "Test send failed.")}), 400
+    return jsonify({"ok": True, "to": format_whatsapp_display(to_digits), **info})
 
 
 @app.after_request

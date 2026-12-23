@@ -21,3 +21,7 @@ services:
         sync: false
       - key: WHATSAPP_DEFAULT_COUNTRY_CODE
         value: "91"
+      - key: WHATSAPP_TEMPLATE_NAME
+        sync: false
+      - key: WHATSAPP_TEMPLATE_LANGUAGE
+        value: "en_US"

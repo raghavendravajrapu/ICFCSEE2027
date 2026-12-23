@@ -211,6 +211,20 @@
             <input type="password" id="waTokenInput" class="form-control" placeholder="{% if wa_cfg.access_token %}Token saved — leave blank to keep current token{% else %}Paste your Meta Cloud API access token{% endif %}">
           </div>
 
+          <div class="coord-grid" style="grid-template-columns:1.5fr 1fr;margin-bottom:14px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="waTemplateNameInput">Template Name (recommended for all first-time recipients)</label>
+              <input type="text" id="waTemplateNameInput" class="form-control" value="{{ wa_cfg.template_name }}" placeholder="e.g., conference_photo">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="waTemplateLangInput">Template Language</label>
+              <input type="text" id="waTemplateLangInput" class="form-control" value="{{ wa_cfg.template_language }}" placeholder="en_US">
+            </div>
+          </div>
+          <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:16px;">
+            Create an approved Meta Utility/Marketing template with an <strong>Image Header</strong> and body variables <code>&#123;&#123;1&#125;&#125;</code> (participant name) &amp; <code>&#123;&#123;2&#125;&#125;</code> (frame name) so every new participant receives their photo directly even if they never messaged you first.
+          </p>
+
           <hr style="border:none;border-top:1px solid rgba(56,189,248,0.18);margin:20px 0;">
 
           <div class="form-group">
@@ -222,6 +236,19 @@
           </p>
           <button type="submit" class="btn btn-whatsapp">Save WhatsApp &amp; URL Settings</button>
         </form>
+
+        <hr style="border:none;border-top:1px solid rgba(56,189,248,0.18);margin:26px 0;max-width:640px;">
+        <div style="max-width:640px;">
+          <h4 style="color:#fff;margin-bottom:8px;">Test Direct WhatsApp Image Delivery</h4>
+          <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:12px;">
+            Sends the college emblem PNG directly to your phone to verify your Phone Number ID, Access Token, and Template work.
+          </p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <input type="tel" id="waTestNumberInput" class="form-control" placeholder="e.g., 9876543210 or +91 9876543210" style="flex:1;min-width:220px;">
+            <button type="button" id="waTestSendBtn" class="btn btn-outline">Send Test Image</button>
+          </div>
+          <div id="waTestResult" class="alert-box" style="display:none;margin-top:12px;max-width:none;"></div>
+        </div>
       </section>
 
       <!-- REPLACE / EDIT FRAME MODAL -->
@@ -578,6 +605,8 @@
           whatsapp_default_mode: document.getElementById("waDefaultModeSelect").value,
           whatsapp_phone_number_id: document.getElementById("waPhoneIdInput").value.trim(),
           whatsapp_access_token: document.getElementById("waTokenInput").value.trim(),
+          whatsapp_template_name: document.getElementById("waTemplateNameInput").value.trim(),
+          whatsapp_template_language: document.getElementById("waTemplateLangInput").value.trim(),
         };
         const resp = await fetch("/api/admin/settings", {
           method: "POST",
@@ -600,6 +629,39 @@
           badge.innerHTML = "<strong>Manual WhatsApp Mode:</strong> Add Phone Number ID &amp; Access Token below (or as Render environment variables) to enable automatic image delivery.";
         }
         toast("WhatsApp & URL settings saved!");
+      });
+
+      // Test Direct WhatsApp Image Delivery
+      document.getElementById("waTestSendBtn").addEventListener("click", async () => {
+        const num = document.getElementById("waTestNumberInput").value.trim();
+        const resBox = document.getElementById("waTestResult");
+        const btn = document.getElementById("waTestSendBtn");
+        btn.disabled = true;
+        btn.textContent = "Sending Test...";
+        resBox.style.display = "none";
+        try {
+          const resp = await fetch("/api/admin/whatsapp/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ whatsapp_number: num }),
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data.ok) {
+            resBox.className = "alert-box alert-error";
+            resBox.textContent = "Failed: " + (data.error || "Unknown error.");
+          } else {
+            resBox.className = "alert-box alert-success";
+            resBox.textContent = `✔ Test image sent directly to ${data.to}! (Message ID: ${data.message_id})`;
+          }
+          resBox.style.display = "block";
+        } catch (err) {
+          resBox.className = "alert-box alert-error";
+          resBox.textContent = "Network error: " + err.message;
+          resBox.style.display = "block";
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Send Test Image";
+        }
       });
 
       // Initial load
