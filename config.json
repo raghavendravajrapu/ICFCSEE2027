@@ -38,6 +38,32 @@
       }
     },
     {
+      "id": "frame_attendee_circle",
+      "name": "IC-FCSEE 2027 Attendee",
+      "filename": "frame_attendee_circle.png",
+      "active": true,
+      "layer_order": "frame_on_top",
+      "canvas_width": 1122,
+      "canvas_height": 1402,
+      "photo_area": {
+        "x": 585,
+        "y": 287,
+        "width": 501,
+        "height": 486,
+        "border_radius": 0
+      },
+      "name_area": {
+        "x": 556,
+        "y": 1237,
+        "font_size": 44,
+        "font_weight": "700",
+        "font_family": "'Inter', 'Segoe UI', Arial, sans-serif",
+        "color": "#FFD166",
+        "align": "center",
+        "max_width": 602
+      }
+    },
+    {
       "id": "frame_frontier_navy",
       "name": "Frontier Cyber Navy",
       "filename": "frame_frontier_navy.png",
