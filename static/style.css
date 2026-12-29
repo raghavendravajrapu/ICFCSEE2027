@@ -1517,6 +1517,35 @@ body::before {
   border-radius: 10px;
 }
 
+/* Layout helpers (replaces inline styles for clean responsive control) */
+.split-layout-results {
+  grid-template-columns: 1.35fr 0.95fr;
+}
+
+.form-row-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.form-row-wide {
+  grid-template-columns: 1.5fr 1fr;
+}
+
+.gallery-filter-select {
+  max-width: 240px;
+}
+
+.resend-row {
+  display: flex;
+  gap: 8px;
+}
+
+.resend-row .form-control {
+  padding: 9px 12px;
+  font-size: 0.95rem;
+  min-width: 0;
+  flex: 1;
+}
+
 /* ---------- Footer ---------- */
 .site-footer {
   margin-top: auto;
@@ -1532,46 +1561,328 @@ body::before {
   color: var(--gold-bright);
 }
 
-/* ---------- Responsive ---------- */
-@media (max-width: 920px) {
-  .split-layout {
-    grid-template-columns: 1fr;
+/* ==========================================================================
+   Responsive Breakpoints: Desktop • Laptop • Tablet • Mobile • Small Phone
+   ========================================================================== */
+
+/* Desktop (wide screens >= 1280px) */
+@media (min-width: 1280px) {
+  .container {
+    max-width: 1280px;
   }
-  .stats-grid {
-    grid-template-columns: repeat(2, 1fr);
+  .hero-container {
+    max-width: 1220px;
   }
-  .hero-features {
-    grid-template-columns: 1fr;
+  .gallery-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .frames-grid {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   }
 }
 
+/* Laptop (992px – 1199px) */
+@media (max-width: 1199px) and (min-width: 992px) {
+  .container {
+    max-width: 1080px;
+    padding: 24px 22px 52px;
+  }
+  .split-layout,
+  .split-layout-results {
+    gap: 22px;
+  }
+  .gallery-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Tablet (601px – 991px) */
+@media (max-width: 991px) {
+  .topbar {
+    padding: 12px 20px;
+  }
+  .container {
+    padding: 22px 18px 48px;
+  }
+  .split-layout,
+  .split-layout-results {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .preview-card canvas,
+  .preview-card img.final-result-img {
+    max-width: 480px;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+  .hero-features {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .hero-features .feature-card:last-child {
+    grid-column: 1 / -1;
+  }
+  .gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .results-grid {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  }
+  .frames-grid {
+    grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  }
+  .admin-frames-grid {
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  }
+}
+
+/* Mobile (<= 600px) */
 @media (max-width: 600px) {
   .topbar {
-    padding: 12px 16px;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+  .brand-link {
+    gap: 9px;
+  }
+  .brand-logo-sm {
+    width: 36px;
+    height: 36px;
+  }
+  .brand-text strong {
+    font-size: 0.9rem;
   }
   .brand-text span {
     display: none;
   }
+  .nav-links {
+    width: 100%;
+    justify-content: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .nav-link {
+    font-size: 0.8rem;
+    padding: 6px 11px;
+  }
+
+  .container {
+    padding: 16px 12px 42px;
+  }
+  .hero-container {
+    padding: 26px 14px 44px;
+  }
+  .hero-cta-card {
+    padding: 24px 16px;
+    border-radius: var(--radius-md);
+  }
+  .hero-features {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 28px;
+  }
+  .hero-features .feature-card:last-child {
+    grid-column: auto;
+  }
+  .hero-theme {
+    font-size: 0.82rem;
+    padding: 8px 14px;
+    border-radius: 14px;
+    margin-bottom: 24px;
+  }
+  .college-badge {
+    flex-direction: column;
+    padding: 14px 18px;
+    border-radius: 18px;
+    text-align: center;
+    gap: 10px;
+  }
+  .college-badge-text {
+    text-align: center;
+  }
+
   .glass-panel {
-    padding: 20px 16px;
+    padding: 18px 14px;
+    border-radius: var(--radius-md);
+  }
+  .panel-header {
+    margin-bottom: 18px;
+  }
+  .stepper {
+    gap: 6px;
+    margin-bottom: 18px;
   }
   .step-connector {
     display: none;
   }
   .step-pill {
-    padding: 7px 12px;
+    padding: 6px 11px;
+    font-size: 0.76rem;
+    gap: 5px;
+  }
+  .step-pill .step-index {
+    width: 19px;
+    height: 19px;
+    font-size: 0.7rem;
+  }
+
+  /* Touch-friendly controls & prevent iOS Safari zoom on input focus */
+  .form-control,
+  .form-control-lg {
+    font-size: 16px;
+    padding: 12px 14px;
+  }
+  .btn-lg {
+    font-size: 0.96rem;
+    padding: 13px 20px;
+    width: 100%;
+  }
+  .controls-row {
+    gap: 8px;
+  }
+  .controls-row .btn {
+    min-height: 44px;
+  }
+  .step-footer-nav {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .step-footer-nav .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .step-footer-nav > span:empty {
+    display: none;
+  }
+
+  .camera-stage {
+    aspect-ratio: 3 / 4;
+    max-height: 62vh;
+  }
+  .frames-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .frame-card {
+    padding: 8px;
+  }
+  .frame-card-title {
     font-size: 0.78rem;
   }
-  .stats-grid {
-    grid-template-columns: 1fr 1fr;
+
+  .results-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
   }
-  .college-badge {
+  .gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .gallery-card-body {
+    padding: 10px;
+  }
+  .gallery-card-name {
+    font-size: 0.88rem;
+  }
+  .gallery-card-meta {
+    font-size: 0.72rem;
+  }
+  .gallery-card-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .gallery-filter-select {
+    max-width: 100%;
+    width: 100%;
+  }
+  .search-bar {
     flex-direction: column;
-    padding: 14px 20px;
-    border-radius: 20px;
+  }
+  .search-bar .btn {
+    width: 100%;
+  }
+
+  .form-row-2,
+  .form-row-wide {
+    grid-template-columns: 1fr;
+  }
+  .resend-row {
+    flex-direction: column;
+  }
+  .resend-row .btn {
+    width: 100%;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .stat-card {
+    padding: 14px 14px;
+  }
+  .stat-value {
+    font-size: 1.55rem;
+  }
+  .admin-tabs {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .tab-btn {
+    width: 100%;
     text-align: center;
   }
-  .college-badge-text {
-    text-align: center;
+  .admin-photos-grid,
+  .admin-frames-grid {
+    grid-template-columns: 1fr;
+  }
+  .admin-login-box {
+    margin: 34px auto;
+    padding: 24px 18px;
+  }
+  .modal-backdrop {
+    padding: 12px;
+  }
+  .modal-card {
+    padding: 18px 14px;
+    max-height: 92vh;
+  }
+  .incoming-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .download-shell {
+    margin: 20px auto 44px;
+    padding: 0 12px;
+  }
+  .site-footer {
+    font-size: 0.76rem;
+    padding: 16px 12px;
+  }
+}
+
+/* Small phones (<= 400px) */
+@media (max-width: 400px) {
+  .gallery-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .nav-link {
+    font-size: 0.75rem;
+    padding: 5px 9px;
+  }
+  .step-pill {
+    padding: 5px 9px;
+    font-size: 0.72rem;
+  }
+  .incoming-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

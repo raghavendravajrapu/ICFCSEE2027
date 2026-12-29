@@ -246,7 +246,7 @@
           <p>{{ conference.caption }} — Saved to the Conference Gallery</p>
         </div>
 
-        <div class="split-layout" style="grid-template-columns:1.35fr 0.95fr;">
+        <div class="split-layout split-layout-results">
           <div>
             <div id="generatedResultsGrid" class="results-grid"></div>
           </div>
@@ -275,8 +275,8 @@
               <label for="resendWhatsappInput" style="display:block;font-size:0.8rem;color:var(--text-muted);margin-bottom:6px;">
                 Send / Resend to another WhatsApp number:
               </label>
-              <div style="display:flex;gap:8px;">
-                <input type="tel" id="resendWhatsappInput" class="form-control" placeholder="+91 9876543210" inputmode="tel" style="padding:9px 12px;font-size:0.9rem;">
+              <div class="resend-row">
+                <input type="tel" id="resendWhatsappInput" class="form-control" placeholder="+91 9876543210" inputmode="tel">
                 <button type="button" id="resendWhatsappBtn" class="btn btn-whatsapp btn-sm">Send</button>
               </div>
               <div id="resendStatusMsg" style="font-size:0.78rem;margin-top:6px;color:var(--text-muted);"></div>

@@ -187,7 +187,7 @@
         {% endif %}
 
         <form id="settingsForm" style="max-width:640px;">
-          <div class="coord-grid" style="grid-template-columns:1fr 1fr;margin-bottom:14px;">
+          <div class="coord-grid form-row-2" style="margin-bottom:14px;">
             <div class="form-group" style="margin-bottom:0;">
               <label for="waCountryCodeInput">Default Country Code</label>
               <input type="text" id="waCountryCodeInput" class="form-control" value="{{ wa_cfg.default_country_code }}" placeholder="91">
@@ -211,7 +211,7 @@
             <input type="password" id="waTokenInput" class="form-control" placeholder="{% if wa_cfg.access_token %}Token saved — leave blank to keep current token{% else %}Paste your Meta Cloud API access token{% endif %}">
           </div>
 
-          <div class="coord-grid" style="grid-template-columns:1.5fr 1fr;margin-bottom:14px;">
+          <div class="coord-grid form-row-wide" style="margin-bottom:14px;">
             <div class="form-group" style="margin-bottom:0;">
               <label for="waTemplateNameInput">Template Name (recommended for all first-time recipients)</label>
               <input type="text" id="waTemplateNameInput" class="form-control" value="{{ wa_cfg.template_name }}" placeholder="e.g., conference_photo">
