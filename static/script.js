@@ -500,9 +500,20 @@
       ctx.font = `${weight} ${fontSize}px ${family}`;
     }
 
-    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 2;
+    // Use subtle dark shadow only for light text on dark backgrounds
+    const hex = (na.color || "#FFD166").replace("#", "");
+    const lum = hex.length === 6
+      ? (0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16))
+      : 200;
+    if (lum > 140) {
+      ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 2;
+    } else {
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+    }
     ctx.fillText(text, na.x, na.y);
     ctx.restore();
   }

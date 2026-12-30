@@ -64,6 +64,58 @@
       }
     },
     {
+      "id": "frame_attendee_globe",
+      "name": "IC-FCSEE 2027 Global Tech",
+      "filename": "frame_attendee_globe.png",
+      "active": true,
+      "layer_order": "frame_on_top",
+      "canvas_width": 1024,
+      "canvas_height": 1536,
+      "photo_area": {
+        "x": 556,
+        "y": 376,
+        "width": 457,
+        "height": 444,
+        "border_radius": 0
+      },
+      "name_area": {
+        "x": 512,
+        "y": 1307,
+        "font_size": 48,
+        "font_weight": "700",
+        "font_family": "'Inter', 'Segoe UI', Arial, sans-serif",
+        "color": "#0B1E47",
+        "align": "center",
+        "max_width": 620
+      }
+    },
+    {
+      "id": "frame_attendee_eco",
+      "name": "IC-FCSEE 2027 Sustainable",
+      "filename": "frame_attendee_eco.png",
+      "active": true,
+      "layer_order": "frame_on_top",
+      "canvas_width": 1024,
+      "canvas_height": 1536,
+      "photo_area": {
+        "x": 553,
+        "y": 382,
+        "width": 442,
+        "height": 439,
+        "border_radius": 0
+      },
+      "name_area": {
+        "x": 508,
+        "y": 1295,
+        "font_size": 48,
+        "font_weight": "700",
+        "font_family": "'Inter', 'Segoe UI', Arial, sans-serif",
+        "color": "#063B2D",
+        "align": "center",
+        "max_width": 610
+      }
+    },
+    {
       "id": "frame_frontier_navy",
       "name": "Frontier Cyber Navy",
       "filename": "frame_frontier_navy.png",
