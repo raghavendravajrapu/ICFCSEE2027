@@ -1002,6 +1002,8 @@ def api_delete_incoming(filename):
 
 @app.route("/gallery")
 def gallery():
+    if not session.get("is_admin"):
+        return redirect(url_for("admin", next="/gallery"))
     config = load_config()
     base_url, url_source = get_public_base_url()
     frames = [frame_public_dict(f) for f in config.get("frames", [])]
@@ -1110,6 +1112,7 @@ def api_frames():
 
 
 @app.route("/api/gallery")
+@admin_required
 def api_gallery():
     query = request.args.get("q", "").strip()
     frame_id = request.args.get("frame_id", "").strip()
@@ -1165,8 +1168,6 @@ def _process_generate_batch(payload, single_response=False):
             normalized_wa = normalize_whatsapp_number(raw_whatsapp, wa_cfg["default_country_code"])
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
-    elif not single_response:
-        return jsonify({"error": "Please enter the WhatsApp number to send the photo(s)."}), 400
 
     if not isinstance(items, list) or not items:
         return jsonify({"error": "Please select at least one frame."}), 400
@@ -1390,6 +1391,9 @@ def admin():
     config = load_config()
     base_url, url_source = get_public_base_url()
     wa_cfg = get_whatsapp_config()
+    next_url = request.args.get("next", "").strip()
+    if next_url not in ("/gallery", "/admin"):
+        next_url = "/admin"
     return render_template(
         "admin.html",
         conference=config["conference"],
@@ -1400,15 +1404,19 @@ def admin():
         url_source=url_source,
         lan_ip=get_lan_ip(),
         wa_cfg=wa_cfg,
+        next_url=next_url,
     )
 
 
 @app.route("/admin/login", methods=["POST"])
 def admin_login():
     password = (request.form.get("password") or "").strip()
+    next_url = (request.form.get("next") or "").strip()
+    if next_url not in ("/gallery", "/admin"):
+        next_url = "/admin"
     if verify_admin_password(password):
         session["is_admin"] = True
-        return redirect(url_for("admin"))
+        return redirect(next_url)
     config = load_config()
     base_url, url_source = get_public_base_url()
     wa_cfg = get_whatsapp_config()
@@ -1423,6 +1431,7 @@ def admin_login():
         url_source=url_source,
         lan_ip=get_lan_ip(),
         wa_cfg=wa_cfg,
+        next_url=next_url,
     ), 401
 
 

@@ -293,7 +293,7 @@
     const nextBtn = el("toNameBtn");
     if (nextBtn) {
       nextBtn.disabled = count === 0;
-      nextBtn.textContent = count > 1 ? `Next: Name & WhatsApp (${count}) →` : "Next: Name & WhatsApp →";
+      nextBtn.textContent = count > 1 ? `Next: Add Name (${count}) →` : "Next: Add Your Name →";
     }
     const previewLabel = el("selectedFrameLabel");
     const active = getActivePreviewFrame();
@@ -307,13 +307,8 @@
     const btn = el("generatePhotoBtn");
     if (!btn) return;
     const count = state.selectedFrameIds.length;
-    if (window.WHATSAPP_API_CONFIGURED) {
-      btn.textContent =
-        count > 1 ? `💬 Generate & Send All ${count} Photos to WhatsApp` : "💬 Generate & Send to WhatsApp";
-    } else {
-      btn.textContent =
-        count > 1 ? `💬 Generate All ${count} Photos & Send on WhatsApp` : "💬 Generate Photo & Send on WhatsApp";
-    }
+    btn.textContent =
+      count > 1 ? `✨ Generate All ${count} Framed Photos` : "✨ Generate My Photo";
   }
 
   function renderPreviewTabs(tabsId, canvasId, includeName) {
@@ -550,30 +545,15 @@
     }
   }
 
-  // ---------- Generate ALL Selected Framed PNGs & Send via WhatsApp ----------
+  // ---------- Generate ALL Selected Framed PNGs (Download first, WhatsApp optional after) ----------
   async function generateFinalPhotos() {
     setAlert("generateAlert", "");
     const nameInput = el("participantNameInput");
-    const waInput = el("whatsappNumberInput");
-    const formatSelect = el("sendFormatSelect");
     const name = (nameInput.value || "").trim();
-    const waRaw = (waInput ? waInput.value : "").trim();
-    const sendFormat = formatSelect ? formatSelect.value : "image";
 
     if (!name) {
-      setAlert("generateAlert", "Please enter the participant's full name before generating.", "warning");
+      setAlert("generateAlert", "Please enter your full name before generating.", "warning");
       nameInput.focus();
-      return;
-    }
-
-    const digits = waRaw.replace(/\D+/g, "");
-    if (!waRaw || digits.length < 10 || digits.length > 15) {
-      setAlert(
-        "generateAlert",
-        `Please enter a valid WhatsApp number (e.g., 9876543210 or +${window.WHATSAPP_DEFAULT_CC || "91"} 9876543210).`,
-        "warning"
-      );
-      if (waInput) waInput.focus();
       return;
     }
 
@@ -584,7 +564,6 @@
     }
 
     state.participantName = name;
-    const consent = el("archiveConsent") ? Boolean(el("archiveConsent").checked) : true;
     const btn = el("generatePhotoBtn");
     btn.disabled = true;
 
@@ -601,18 +580,14 @@
         });
       }
 
-      btn.textContent = window.WHATSAPP_API_CONFIGURED
-        ? "Sending High-Clarity Image(s) to WhatsApp..."
-        : "Saving High-Clarity Photo(s)...";
+      btn.textContent = "Preparing High-Clarity Photo(s)...";
 
       const response = await fetch("/api/generate-batch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           participant_name: name,
-          whatsapp_number: waRaw,
-          send_format: sendFormat,
-          archive_consent: consent,
+          archive_consent: true,
           items,
         }),
       });
@@ -625,12 +600,11 @@
       state.generatedBatch = data;
       showResultStep(data);
       goToStep(4);
-
-      if (data.whatsapp_delivery && data.whatsapp_delivery.status === "sent") {
-        showToast(`✔ Sent ${data.count} high-clarity image(s) to ${data.whatsapp_display}!`, 3500);
-      } else {
-        showToast("Ready! Tap 'Open WhatsApp & Send' to deliver.", 3200);
-      }
+      showToast(
+        data.count > 1
+          ? `All ${data.count} framed photos are ready to download!`
+          : "Your photo is ready to download!"
+      );
     } catch (err) {
       setAlert("generateAlert", err.message || "Something went wrong while generating.", "error");
     } finally {
@@ -639,56 +613,53 @@
     }
   }
 
+  function toggleWhatsappDrawer() {
+    const drawer = el("waSendDrawer");
+    const input = el("resendWhatsappInput");
+    if (!drawer) return;
+    const willOpen = drawer.style.display === "none" || !drawer.style.display;
+    drawer.style.display = willOpen ? "block" : "none";
+    if (willOpen && input) {
+      input.focus();
+      drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
   function updateWhatsappStatusUI(data) {
-    const recipient = el("waRecipientText");
     const statusBox = el("waStatusBox");
     const openBtn = el("waOpenChatBtn");
-    const pageLink = el("resultPageLink");
-    const heading = el("waHeading");
-
-    if (recipient) recipient.textContent = data.whatsapp_display ? `Recipient: ${data.whatsapp_display}` : "";
-    if (openBtn) openBtn.href = data.whatsapp_share_url || "#";
-    if (pageLink) pageLink.href = data.download_url || "#";
+    if (!statusBox) return;
 
     const d = data.whatsapp_delivery || {};
+    if (!d.status || d.status === "skipped") {
+      statusBox.style.display = "none";
+      if (openBtn) openBtn.style.display = "none";
+      return;
+    }
+
+    if (openBtn) {
+      openBtn.href = data.whatsapp_share_url || "#";
+      openBtn.style.display = data.whatsapp_share_url ? "inline-flex" : "none";
+    }
+
     if (d.status === "sent") {
-      if (heading) heading.textContent = "✔ Sent to WhatsApp!";
       statusBox.className = "alert-box alert-success";
       statusBox.innerHTML =
-        `<strong>Delivered automatically!</strong> ${d.sent_count} high-clarity image${d.sent_count > 1 ? "s were" : " was"} sent directly to <strong>${data.whatsapp_display}</strong> on WhatsApp.`;
-      if (openBtn) {
-        openBtn.textContent = "💬 Open Chat in WhatsApp";
-        openBtn.className = "btn btn-outline btn-sm";
-      }
+        `<strong>✔ Sent to WhatsApp!</strong> ${d.sent_count} high-clarity image${d.sent_count > 1 ? "s were" : " was"} sent directly to <strong>${data.whatsapp_display}</strong>.`;
     } else if (d.status === "partial") {
-      if (heading) heading.textContent = "Partially Sent to WhatsApp";
       statusBox.className = "alert-box alert-warning";
       statusBox.innerHTML =
-        `Sent <strong>${d.sent_count} of ${d.total_count}</strong> image(s). ${d.error ? d.error + "<br>" : ""}You can retry below or open WhatsApp manually.`;
-      if (openBtn) {
-        openBtn.textContent = "💬 Open WhatsApp & Send";
-        openBtn.className = "btn btn-whatsapp btn-lg";
-      }
+        `Sent <strong>${d.sent_count} of ${d.total_count}</strong> image(s). ${d.error ? d.error + "<br>" : ""}You can tap Open WhatsApp Chat below.`;
     } else if (d.status === "failed") {
-      if (heading) heading.textContent = "WhatsApp API Send Failed";
       statusBox.className = "alert-box alert-error";
       statusBox.innerHTML =
-        `<strong>Could not auto-send:</strong> ${d.error || "Unknown error"}<br>Tap <strong>Open WhatsApp &amp; Send</strong> below or verify credentials in Admin → WhatsApp Settings.`;
-      if (openBtn) {
-        openBtn.textContent = "💬 Open WhatsApp & Send";
-        openBtn.className = "btn btn-whatsapp btn-lg";
-      }
+        `<strong>Could not auto-send:</strong> ${d.error || "Unknown error"}<br>You can tap <strong>Open WhatsApp Chat ↗</strong> below.`;
     } else {
-      if (heading) heading.textContent = "Send on WhatsApp";
       statusBox.className = "alert-box alert-warning";
       statusBox.innerHTML =
-        `Tap <strong>Open WhatsApp &amp; Send</strong> below to send the pre-filled message with the high-clarity download link to <strong>${data.whatsapp_display}</strong>.` +
-        `<br><small style="opacity:0.85;">For automatic background image sending directly to chat, add Meta WhatsApp Cloud API keys in <strong>Admin → WhatsApp Settings</strong>.</small>`;
-      if (openBtn) {
-        openBtn.textContent = "💬 Open WhatsApp & Send";
-        openBtn.className = "btn btn-whatsapp btn-lg";
-      }
+        `Ready for <strong>${data.whatsapp_display}</strong>! Tap <strong>Open WhatsApp Chat ↗</strong> or <strong>Share Actual Image(s)</strong> below.`;
     }
+    statusBox.style.display = "block";
   }
 
   async function canShareImageFiles() {
@@ -736,18 +707,20 @@
   async function resendBatchToWhatsapp() {
     if (!state.generatedBatch) return;
     const input = el("resendWhatsappInput");
-    const msg = el("resendStatusMsg");
+    const statusBox = el("waStatusBox");
     const btn = el("resendWhatsappBtn");
     const num = (input.value || "").trim();
     if (!num) {
-      msg.style.color = "#fda4af";
-      msg.textContent = "Enter a WhatsApp number first.";
+      if (statusBox) {
+        statusBox.className = "alert-box alert-warning";
+        statusBox.textContent = "Please enter a WhatsApp number first.";
+        statusBox.style.display = "block";
+      }
       input.focus();
       return;
     }
     btn.disabled = true;
-    msg.style.color = "var(--cyan-soft)";
-    msg.textContent = "Sending...";
+    btn.textContent = "Sending...";
     try {
       const formatSelect = el("sendFormatSelect");
       const resp = await fetch("/api/whatsapp/send", {
@@ -766,19 +739,19 @@
       state.generatedBatch.whatsapp_share_url = data.whatsapp_share_url;
       state.generatedBatch.whatsapp_delivery = data.whatsapp_delivery;
       updateWhatsappStatusUI(state.generatedBatch);
-      input.value = "";
-      if (data.whatsapp_delivery.status === "sent") {
-        msg.style.color = "var(--emerald-bright)";
-        msg.textContent = `✔ Sent directly to ${data.whatsapp_display}!`;
-      } else {
-        msg.style.color = "var(--gold-bright)";
-        msg.textContent = `Prepared for ${data.whatsapp_display}. Tap 'Open WhatsApp & Send'.`;
+      const shareBtn = el("waShareFilesBtn");
+      if (shareBtn && (await canShareImageFiles())) {
+        shareBtn.style.display = "inline-flex";
       }
     } catch (err) {
-      msg.style.color = "#fda4af";
-      msg.textContent = err.message || "Could not send.";
+      if (statusBox) {
+        statusBox.className = "alert-box alert-error";
+        statusBox.textContent = err.message || "Could not send.";
+        statusBox.style.display = "block";
+      }
     } finally {
       btn.disabled = false;
+      btn.textContent = "Send Now";
     }
   }
 
@@ -812,25 +785,32 @@
       dl.style.flex = "1";
       dl.textContent = "⬇ Download PNG";
 
-      const waOne = document.createElement("a");
-      waOne.href = p.whatsapp_share_url || data.whatsapp_share_url || "#";
-      waOne.target = "_blank";
-      waOne.rel = "noopener";
-      waOne.className = "btn btn-whatsapp btn-sm";
-      waOne.textContent = "💬";
-      waOne.title = `Send ${p.frame_name} on WhatsApp`;
-
-      actions.append(dl, waOne);
+      actions.append(dl);
       card.append(img, title, actions);
       grid.appendChild(card);
     });
 
-    updateWhatsappStatusUI(data);
-    el("resendStatusMsg").textContent = "";
-    const shareBtn = el("waShareFilesBtn");
-    if (shareBtn) {
-      shareBtn.style.display = (await canShareImageFiles()) ? "inline-flex" : "none";
+    // Set primary Download button right above "Send in WhatsApp"
+    const primaryDl = el("downloadPrimaryBtn");
+    if (primaryDl && data.photos.length) {
+      if (data.photos.length === 1) {
+        primaryDl.href = data.photos[0].download_file_url;
+        primaryDl.textContent = "⬇ Download High-Clarity PNG";
+        primaryDl.removeAttribute("target");
+      } else {
+        primaryDl.href = data.download_url;
+        primaryDl.textContent = `⬇ Download All ${data.photos.length} Photos`;
+        primaryDl.setAttribute("target", "_blank");
+      }
     }
+
+    // Reset WhatsApp drawer closed until user clicks "Send in WhatsApp"
+    const drawer = el("waSendDrawer");
+    if (drawer) drawer.style.display = "none";
+    if (el("resendWhatsappInput")) el("resendWhatsappInput").value = "";
+    const shareBtn = el("waShareFilesBtn");
+    if (shareBtn) shareBtn.style.display = "none";
+    updateWhatsappStatusUI(data);
   }
 
   function startNewPhoto() {
@@ -999,13 +979,22 @@
       renderPreviewCanvas("namePreviewCanvas", true);
     });
 
+    el("toggleWhatsappPanelBtn").addEventListener("click", toggleWhatsappDrawer);
     el("waShareFilesBtn").addEventListener("click", shareActualImages);
     el("resendWhatsappBtn").addEventListener("click", resendBatchToWhatsapp);
+    el("resendWhatsappInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        resendBatchToWhatsapp();
+      }
+    });
     el("newPhotoBtn").addEventListener("click", startNewPhoto);
 
-    // Incoming Camera Folder Inbox bindings
-    el("refreshIncomingBtn").addEventListener("click", () => loadIncomingPhotos(false));
-    startIncomingPolling();
+    // Only poll incoming folder if the panel exists on the page
+    if (el("incomingGrid") && el("refreshIncomingBtn")) {
+      el("refreshIncomingBtn").addEventListener("click", () => loadIncomingPhotos(false));
+      startIncomingPolling();
+    }
 
     document.querySelectorAll(".step-pill").forEach((pill) => {
       pill.addEventListener("click", () => {
